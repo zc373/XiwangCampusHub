@@ -1,0 +1,54 @@
+name: Deploy Update Center to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'update/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate update manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          with open('update/update.json', 'r', encoding='utf-8') as f:
+              u = json.load(f)
+          assert int(u['versionCode']) > 0 and u['versionName'], 'Invalid update.json'
+          with open('update/ad_rules.json', 'r', encoding='utf-8') as f:
+              r = json.load(f)
+          assert int(r['rulesVersion']) > 0, 'Invalid ad_rules.json'
+          print(f"Validated update.json v{u['versionName']} (code={u['versionCode']}), ad_rules v{r['rulesVersion']}")
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: update
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
