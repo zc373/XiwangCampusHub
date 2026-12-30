@@ -3,16 +3,14 @@
   "versionName": "1.3.0-xiwang",
   "releasedAt": "2026-12-30",
   "changelog": [
-    "新增远程更新中心：支持跳广告规则免重装热更新",
-    "支持应用内 SHA-256 安全校验原地覆盖升级（收藏设备不丢失）",
-    "支持多源国内 CDN 自动加速与自由切换 Cloudflare/Gitee 更新源"
+    "首版上线：远程规则热更新 + 原地升级支持"
   ],
   "apkUrl": "https://github.com/zc373/XiwangCampusHub/releases/download/v1.3.0-xiwang/XiwangCampus-v1.3.0-xiwang.apk",
   "mirrorApkUrls": [
     "https://zc373.github.io/XiwangCampusHub/app-release.apk",
     "https://fastly.jsdelivr.net/gh/zc373/XiwangCampusHub@main/update/app-release.apk"
   ],
-  "apkSha256": "023c1ba27e16e4137bd231718ae6ecdcb1cb17fbd59a2f549da5462ca92fda9d",
+  "apkSha256": "2d888107f5bfc455402528fd597034961474c918633cb546a79efe8f858cb3e6",
   "apkSizeBytes": 1959050,
   "minAndroidSdk": 26,
   "rulesVersion": 1,
