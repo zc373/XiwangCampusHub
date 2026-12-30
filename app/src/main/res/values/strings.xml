@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">希望校园</string>
+  <string name="tile_scan_label">希望扫一扫</string>
+  <string name="tile_shower_label">洗澡 · 住理</string>
+  <string name="tile_drink_label">打水 · 798</string>
+  <string name="tile_laundry_label">洗衣 · U净</string>
+  <string name="shortcut_scan_short">统一扫一扫</string>
+  <string name="shortcut_scan_long">希望校园统一扫一扫</string>
+  <string name="shortcut_shower_short">洗澡 · 住理</string>
+  <string name="shortcut_shower_long">快捷启动住理生活洗澡</string>
+  <string name="shortcut_drink_short">打水 · 798</string>
+  <string name="shortcut_drink_long">快捷启动慧生活798打水</string>
+  <string name="shortcut_laundry_short">洗衣 · U净</string>
+  <string name="shortcut_laundry_long">无广告直达U净洗衣</string>
+  <string name="ad_skip_service_label">希望校园 · 自动跳广告护航</string>
+  <string name="ad_skip_service_description">仅在你勾选的校园生活应用（如住理生活、慧生活798、U净）内，本地自动识别并关闭开屏跳过按钮与弹窗广告。本应用无网络权限，绝不监控微信、支付宝等敏感应用。</string>
+</resources>

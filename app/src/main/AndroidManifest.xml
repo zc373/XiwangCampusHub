@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-permission android:name="android.permission.CAMERA" />
+  <!-- 仅用于拉取用户配置的远程更新清单、跳广告规则与新版安装包，绝不上传任何个人数据 -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- 用于下载并校验 SHA-256 通过后调起安卓系统安装器原地覆盖升级 -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+  <uses-feature
+    android:name="android.hardware.camera"
+    android:required="false" />
+
+  <queries>
+    <!-- 西南交通大学希望学院核心三件套及开源无广告客户端 -->
+    <package android:name="com.whxinna.userplatform" />
+    <package android:name="com.school.water" />
+    <package android:name="com.cloudora.android" />
+    <package android:name="uno.skkk.oasis" />
+    <package android:name="com.nocookies.waterwidget" />
+    <package android:name="com.midea.vm.washer" />
+    <package android:name="com.ujing.app" />
+    <!-- 全国高校主流洗浴、饮水、洗衣与综合校园服务应用 -->
+    <package android:name="com.qiekj.user" />
+    <package android:name="com.klcxkj.zqxy" />
+    <package android:name="com.klcxkj.rs" />
+    <package android:name="com.xiaolian.prometheus" />
+    <package android:name="com.haier.uhome.washer" />
+    <package android:name="com.haier.wash" />
+    <package android:name="com.zhishan.washer" />
+    <package android:name="com.sys.washmashine" />
+    <package android:name="com.a9second.weilaixi.wlx" />
+    <package android:name="com.newcapec.mobile.ncp" />
+    <package android:name="cn.com.yunma.school.app" />
+    <package android:name="com.wisedu.cpdaily" />
+    <package android:name="com.eg.android.AlipayGphone" />
+    <package android:name="com.tencent.mm" />
+
+    <!-- 允许列出本机桌面可启动应用，用于自定义添加其他校园应用 -->
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="alipays" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="alipayqr" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="weixin" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="https" />
+    </intent>
+  </queries>
+
+  <application
+    android:allowBackup="false"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    android:fullBackupContent="false"
+    android:icon="@mipmap/ic_launcher"
+    android:label="@string/app_name"
+    android:roundIcon="@mipmap/ic_launcher_round"
+    android:supportsRtl="true"
+    android:theme="@style/Theme.CampusLifeHub"
+    android:usesCleartextTraffic="false">
+
+    <activity
+      android:name=".MainActivity"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <meta-data
+        android:name="android.app.shortcuts"
+        android:resource="@xml/shortcuts" />
+    </activity>
+
+    <!-- 下拉状态栏快捷磁贴：校园扫一扫 -->
+    <service
+      android:name=".tile.ScanTileService"
+      android:exported="true"
+      android:icon="@drawable/ic_tile_scan"
+      android:label="@string/tile_scan_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+
+    <!-- 下拉状态栏快捷磁贴：洗浴 · 热水 -->
+    <service
+      android:name=".tile.WaterTileService"
+      android:exported="true"
+      android:icon="@drawable/ic_tile_water"
+      android:label="@string/tile_shower_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+
+    <!-- 下拉状态栏快捷磁贴：直饮 · 打水 -->
+    <service
+      android:name=".tile.DrinkTileService"
+      android:exported="true"
+      android:icon="@drawable/ic_tile_drink"
+      android:label="@string/tile_drink_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+
+    <!-- 下拉状态栏快捷磁贴：校园洗衣 -->
+    <service
+      android:name=".tile.LaundryTileService"
+      android:exported="true"
+      android:icon="@drawable/ic_tile_laundry"
+      android:label="@string/tile_laundry_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+
+    <!-- 内置校园无障碍跳广告引擎：仅在用户勾选的校园 App 内生效 -->
+    <service
+      android:name=".adblock.AdSkipAccessibilityService"
+      android:exported="false"
+      android:label="@string/ad_skip_service_label"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.accessibilityservice"
+        android:resource="@xml/ad_skip_accessibility_config" />
+    </service>
+
+    <!-- 仅供系统安装器安全读取已通过 SHA-256 校验的新版 APK -->
+    <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.fileprovider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/file_paths" />
+    </provider>
+
+  </application>
+
+</manifest>

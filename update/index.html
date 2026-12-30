@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>希望校园 · 西交希望学院专属零广告版</title>
+  <style>
+    :root {
+      --bg: #f4f7f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0d9488;
+      --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220;
+        --card: #111b2e;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #14b8a6;
+        --border: #1e293b;
+      }
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+    .badge {
+      display: inline-block;
+      background: rgba(13, 148, 136, 0.14);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 13px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      text-align: center;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      padding: 13px 16px;
+      border-radius: 14px;
+      margin: 14px 0 10px;
+    }
+    ul { padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .meta { font-size: 12px; color: var(--muted); word-break: break-all; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>希望校园 · Android</h1>
+    <p class="sub">西南交通大学希望学院专属 · 住理生活 / 慧生活798 / U净 聚合零广告版</p>
+    <div id="ver" class="badge">正在读取最新版本…</div>
+    <a id="dl" class="btn" href="./app-release.apk">下载最新 APK 安装包</a>
+    <ul id="log"><li>支持统一扫一扫、内置五层自动跳广告护航、云端规则免重装热更新与原地覆盖升级。</li></ul>
+    <div id="meta" class="meta"></div>
+  </main>
+  <script>
+    fetch('./update.json?t=' + Date.now())
+      .then(r => r.json())
+      .then(d => {
+        const mb = d.apkSizeBytes ? (d.apkSizeBytes / 1048576).toFixed(2) + ' MB' : '';
+        document.getElementById('ver').textContent = `最新版 v${d.versionName} (build ${d.versionCode}) ${mb ? '· ' + mb : ''}`;
+        if (d.apkUrl) document.getElementById('dl').href = d.apkUrl;
+        if (Array.isArray(d.changelog) && d.changelog.length) {
+          document.getElementById('log').innerHTML = d.changelog.map(x => `<li>${x}</li>`).join('');
+        }
+        document.getElementById('meta').textContent =
+          `发布日期：${d.releasedAt || '-'} | SHA-256：${d.apkSha256 || '-'}`;
+      })
+      .catch(() => {
+        document.getElementById('ver').textContent = '直接下载最新版安装包';
+      });
+  </script>
+</body>
+</html>

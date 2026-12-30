@@ -1,0 +1,27 @@
+{
+  "rulesVersion": 1,
+  "updatedAt": "2026-12-30",
+  "description": "西南交通大学希望学院 · 住理生活 / 慧生活798 / U净 云端跳广告热更新规则",
+  "skipKeywords": [
+    "跳过广告",
+    "关闭广告",
+    "跳过本页",
+    "直接进入",
+    "不再提醒"
+  ],
+  "skipViewIds": [
+    "tt_splash_skip_btn",
+    "ksad_splash_skip_view",
+    "gdt_splash_skip",
+    "anythink_splash_btn_skip",
+    "iv_ad_close",
+    "ad_close_btn"
+  ],
+  "recommendedPackages": [
+    "com.whxinna.userplatform",
+    "com.school.water",
+    "com.cloudora.android",
+    "com.midea.vm.washer",
+    "com.ujing.app"
+  ]
+}
