@@ -358,6 +358,8 @@ fun ServiceConfigSheet(
   service: LifeServiceItem,
   installedPkg: String?,
   devices: List<SavedDevice>,
+  installedApps: List<InstalledAppInfo> = emptyList(),
+  onRequestLoadApps: () -> Unit = {},
   onSave: (LifeServiceItem) -> Unit,
   onPinToDesktop: () -> Unit,
   onDelete: () -> Unit,
@@ -375,6 +377,12 @@ fun ServiceConfigSheet(
   var customScheme by remember(service) { mutableStateOf(service.customScheme) }
   var pkgText by remember(service) { mutableStateOf(service.packageNames.joinToString(", ")) }
   var showAdvanced by remember { mutableStateOf(false) }
+  var showPickApp by remember { mutableStateOf(false) }
+  var pickAppQuery by remember { mutableStateOf("") }
+
+  LaunchedEffect(showPickApp) {
+    if (showPickApp) onRequestLoadApps()
+  }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -402,7 +410,7 @@ fun ServiceConfigSheet(
             fontWeight = FontWeight.Bold
           )
           Text(
-            text = if (installedPkg != null) "本机已安装客户端：$installedPkg" else "本机未安装客户端（支持支付宝轻量直达）",
+            text = if (installedPkg != null) "已识别本机应用：$installedPkg" else "暂未匹配到本机应用（可点下方手动关联）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
@@ -411,6 +419,84 @@ fun ServiceConfigSheet(
           Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(Modifier.size(4.dp))
           Text("放桌面")
+        }
+      }
+
+      FilledTonalButton(
+        onClick = { showPickApp = !showPickApp },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp)
+      ) {
+        Icon(Icons.Rounded.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(if (showPickApp) "收起本机应用列表" else "手动选择手机里已安装的对应软件")
+      }
+
+      if (showPickApp) {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            OutlinedTextField(
+              value = pickAppQuery,
+              onValueChange = { pickAppQuery = it },
+              leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+              placeholder = { Text("搜：住理 / 慧生活 / 796 / U净") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth()
+            )
+            val filtered = remember(installedApps, pickAppQuery) {
+              val q = pickAppQuery.trim().lowercase()
+              if (q.isBlank()) installedApps
+              else installedApps.filter {
+                it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+              }
+            }
+            LazyColumn(
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 200.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              items(filtered, key = { it.packageName }) { app ->
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                      val existing = pkgText.split(",", "，", " ").map { it.trim() }.filter { it.isNotBlank() }
+                      pkgText = (listOf(app.packageName) + existing).distinct().joinToString(", ")
+                      preferredMode = LaunchMode.NATIVE_APP
+                      showPickApp = false
+                    }
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(app.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                      Text(
+                        app.packageName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                    }
+                    Text("绑定", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                  }
+                }
+              }
+            }
+          }
         }
       }
 

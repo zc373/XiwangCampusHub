@@ -317,4 +317,22 @@ class QrRouterEdgeCasesTest {
     assertNull(ServiceLauncher.extractLife798Sn("https://i.hnkzy.com/q/1/not-a-number"))
     assertNull(ServiceLauncher.extractLife798Sn("   "))
   }
+
+  @Test
+  fun matchInstalledAppByNameHandlesVariantPackagesAndNeverHitsAlipayOrWechat() {
+    val apps = listOf(
+      app.campus.lifehub.model.InstalledAppInfo("com.eg.android.AlipayGphone", "支付宝"),
+      app.campus.lifehub.model.InstalledAppInfo("com.tencent.mm", "微信"),
+      app.campus.lifehub.model.InstalledAppInfo("com.custom.huishenghuo796", "惠生活796"),
+      app.campus.lifehub.model.InstalledAppInfo("com.custom.zhuli.app", "住理生活校园版"),
+      app.campus.lifehub.model.InstalledAppInfo("com.other.ujing.pro", "U净")
+    )
+    val life798 = ServicePresets.defaultServices().first { it.id == "life798" }
+    val zhuli = ServicePresets.defaultServices().first { it.id == "zhuli_shower" }
+    val ujing = ServicePresets.defaultServices().first { it.id == "ujing" }
+
+    assertEquals("com.custom.huishenghuo796", ServiceLauncher.matchInstalledAppByName(life798, apps)?.packageName)
+    assertEquals("com.custom.zhuli.app", ServiceLauncher.matchInstalledAppByName(zhuli, apps)?.packageName)
+    assertEquals("com.other.ujing.pro", ServiceLauncher.matchInstalledAppByName(ujing, apps)?.packageName)
+  }
 }

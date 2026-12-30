@@ -69,6 +69,58 @@ object ServiceLauncher {
   fun findInstalledPackage(context: Context, candidates: List<String>): String? =
     candidates.firstOrNull { isPackageInstalled(context, it) }
 
+  /**
+   * 增强型本机应用查找：
+   * 1. 先按预设精确包名匹配；
+   * 2. 没命中时，扫描本机桌面可启动应用列表按名称/关键词模糊匹配（专门兜底地区定制版/马甲包，如惠生活796/798、住理生活、U净等）。
+   */
+  fun resolveInstalledPackageForService(context: Context, service: LifeServiceItem): String? {
+    findInstalledPackage(context, service.packageNames)?.let { return it }
+    val apps = runCatching { listLaunchableApps(context) }.getOrDefault(emptyList())
+    return matchInstalledAppByName(service, apps)?.packageName
+  }
+
+  internal fun matchInstalledAppByName(
+    service: LifeServiceItem,
+    installedApps: List<InstalledAppInfo>
+  ): InstalledAppInfo? {
+    if (installedApps.isEmpty()) return null
+    val hints = buildNameMatchHints(service)
+    if (hints.isEmpty()) return null
+
+    // 优先精确包含完整关键词的桌面应用名
+    for (hint in hints) {
+      val exact = installedApps.firstOrNull { app ->
+        app.label.equals(hint, ignoreCase = true)
+      }
+      if (exact != null) return exact
+    }
+    for (hint in hints) {
+      val hit = installedApps.firstOrNull { app ->
+        val label = app.label.lowercase()
+        val pkg = app.packageName.lowercase()
+        // 排除微信/支付宝被宽泛关键词误命中
+        pkg != ALIPAY_PACKAGE.lowercase() &&
+          pkg != WECHAT_PACKAGE.lowercase() &&
+          (label.contains(hint) || (hint.length >= 4 && pkg.contains(hint)))
+      }
+      if (hit != null) return hit
+    }
+    return null
+  }
+
+  private fun buildNameMatchHints(service: LifeServiceItem): List<String> {
+    val raw = ArrayList<String>()
+    when (service.id) {
+      "zhuli_shower", "zhuli_water" -> raw.addAll(listOf("住理生活", "住理", "辛纳", "慧易联", "whxinna"))
+      "life798" -> raw.addAll(listOf("慧生活798", "惠生活796", "慧生活", "惠生活", "798", "796", "cloudora"))
+      "ujing" -> raw.addAll(listOf("u净", "u净洗衣", "美的洗衣", "ujing"))
+    }
+    if (service.name.isNotBlank()) raw.add(service.name.trim())
+    if (service.alipaySearchKeyword.isNotBlank()) raw.add(service.alipaySearchKeyword.trim())
+    return raw.map { it.lowercase() }.filter { it.length >= 2 }.distinct()
+  }
+
   fun listLaunchableApps(context: Context): List<InstalledAppInfo> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val pm = context.packageManager
@@ -441,7 +493,7 @@ object ServiceLauncher {
     if (scheme.contains("://") && openUri(context, scheme)) {
       return LaunchOutcome(true, "已通过自定义协议打开 ${service.name}")
     }
-    val installedPkg = findInstalledPackage(context, service.packageNames)
+    val installedPkg = resolveInstalledPackageForService(context, service)
     if (installedPkg != null && launchPackage(context, installedPkg)) {
       return LaunchOutcome(true, "已打开 ${service.name}")
     }

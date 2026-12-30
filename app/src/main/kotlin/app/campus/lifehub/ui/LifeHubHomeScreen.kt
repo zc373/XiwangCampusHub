@@ -874,6 +874,8 @@ fun LifeHubHomeScreen(
       service = svc,
       installedPkg = installedPackages[svc.id],
       devices = state.devices,
+      installedApps = allInstalledApps,
+      onRequestLoadApps = { viewModel.loadInstalledAppsList(force = false) },
       onSave = { updated ->
         viewModel.updateService(updated)
         editingService = null
@@ -1437,9 +1439,22 @@ private fun ServiceLiquidGlassCard(
   val isDark = LocalIsDarkTheme.current
   val badgeText = when {
     boundDeviceName != null -> "直达 · ${boundDeviceName.take(5)}"
-    service.id == "zhuli_shower" -> if (adGuardActive) "蓝牙 · 护航中" else "蓝牙 · 待开护航"
-    service.id == "life798" -> if (hasZeroAd798Client) "零广告客户端" else if (adGuardActive) "NFC/轻量 · 护航" else "NFC/轻量直达"
-    service.id == "ujing" && (service.preferredMode == LaunchMode.ALIPAY_MINI_APP || preferLightMode) -> "支付宝免App · 0广告"
+    service.id == "zhuli_shower" -> when {
+      installedPkg != null && adGuardActive -> "已装直开 · 护航中"
+      installedPkg != null -> "已装直开 · 待开护航"
+      else -> "未检测到 · 长按绑定"
+    }
+    service.id == "life798" -> when {
+      hasZeroAd798Client -> "零广告客户端"
+      installedPkg != null && adGuardActive -> "已装直开 · 护航中"
+      installedPkg != null -> "已装直开"
+      else -> "轻量直达"
+    }
+    service.id == "ujing" -> when {
+      installedPkg != null && !preferLightMode && service.preferredMode != LaunchMode.ALIPAY_MINI_APP ->
+        if (adGuardActive) "已装直开 · 护航中" else "已装直开"
+      else -> "支付宝免App · 0广告"
+    }
     service.preferredMode == LaunchMode.ALIPAY_SCAN -> "支付宝扫码"
     service.preferredMode == LaunchMode.WECHAT_SCAN -> "微信扫码"
     service.preferredMode == LaunchMode.WEBVIEW -> "浏览器打开"

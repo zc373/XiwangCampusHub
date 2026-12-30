@@ -97,14 +97,15 @@ data class TileBindings(
 
 @Serializable
 data class LifeHubState(
-  val schemaVersion: Int = 5,
+  val schemaVersion: Int = 6,
   val onboardingCompleted: Boolean = true,
   // 免责声明勾选状态：首次打开强制阅读，勾选"我已阅读"后持久化为 true 不再弹出。
   val disclaimerAccepted: Boolean = false,
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val themePalette: GlassThemePalette = GlassThemePalette.CELADON,
   val useDynamicColor: Boolean = false,
-  val preferNoAppMode: Boolean = true,
+  // 默认 false：优先直开手机里已安装的对应校园软件（配合内置无障碍自动跳广告），未安装时再走支付宝轻量入口
+  val preferNoAppMode: Boolean = false,
   // 快捷直达模式：开启后点卡片/磁贴直接跳转，减少重复点“确认离开”的繁琐步骤
   val quickDirectLaunch: Boolean = true,
   // 扫码极速直达：扫到已经收藏过的宿舍设备时，0 停留直接按设定通道打开

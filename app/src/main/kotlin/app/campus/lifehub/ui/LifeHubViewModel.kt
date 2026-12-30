@@ -198,11 +198,21 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     val currentServices = _state.value.services
     viewModelScope.launch(Dispatchers.IO) {
       val map = currentServices.associate { svc ->
-        svc.id to ServiceLauncher.findInstalledPackage(ctx, svc.packageNames)
+        svc.id to ServiceLauncher.resolveInstalledPackageForService(ctx, svc)
       }
       _installedPackages.value = map
+      // 若通过名称模糊匹配到了校园三件套的定制包名（如惠生活796等），自动加入跳广告护航白名单
+      val coreIds = setOf("zhuli_shower", "life798", "ujing")
+      val detectedCorePkgs = coreIds.mapNotNull { map[it] }
+        .filter { it !in AdShieldPresets.protectedSensitivePackages }
+      if (detectedCorePkgs.isNotEmpty()) {
+        AdSkipStore.update(ctx) { st ->
+          if (detectedCorePkgs.all { it in st.monitoredPackages }) st
+          else st.copy(monitoredPackages = st.monitoredPackages + detectedCorePkgs)
+        }
+      }
       _catalogInstalledIds.value = ServicePresets.allCampusCatalog()
-        .filter { ServiceLauncher.findInstalledPackage(ctx, it.packageNames) != null }
+        .filter { ServiceLauncher.resolveInstalledPackageForService(ctx, it) != null }
         .map { it.id }
         .toSet()
       _alipayInstalled.value = ServiceLauncher.isPackageInstalled(ctx, ServiceLauncher.ALIPAY_PACKAGE)

@@ -52,12 +52,12 @@ object ServicePresets {
   )
 
   fun defaultState(): LifeHubState = LifeHubState(
-    schemaVersion = 5,
+    schemaVersion = 6,
     onboardingCompleted = true,
     themeMode = AppThemeMode.SYSTEM,
     themePalette = GlassThemePalette.CELADON,
     useDynamicColor = false,
-    preferNoAppMode = true,
+    preferNoAppMode = false,
     quickDirectLaunch = true,
     services = defaultServices(),
     devices = emptyList(),
@@ -81,11 +81,11 @@ object ServicePresets {
     preferredMode = LaunchMode.NATIVE_APP
   )
 
-  /** 希望学院打水：慧生活798（优先无广告开源版 Oasis / WaterWidget 或支付宝小程序，兜底 NFC 直达） */
+  /** 希望学院打水：慧生活798（优先直开已装的无广告版/官方版，未装时再走支付宝） */
   private fun life798() = LifeServiceItem(
     id = "life798",
     name = "慧生活798",
-    subtitle = "宿舍打水 · 优先无广告客户端/小程序",
+    subtitle = "宿舍打水 · 已装直开 + 自动跳广告",
     category = ServiceCategory.DRINK,
     accentHex = 0xFF0D9488,
     packageNames = listOf(
@@ -101,17 +101,17 @@ object ServicePresets {
     preferredMode = LaunchMode.AUTO_SMART
   )
 
-  /** 希望学院洗衣：U净（默认走支付宝小程序免 App 无广告直达） */
+  /** 希望学院洗衣：U净（已装 U净 App 直接打开并护航跳广告；卸了 App 或扫机器码自动走支付宝直达） */
   private fun ujingWash() = LifeServiceItem(
     id = "ujing",
     name = "U净洗衣",
-    subtitle = "宿舍洗衣 · 支付宝免App无广告直达",
+    subtitle = "宿舍洗衣 · 已装直开 / 扫机器码免App",
     category = ServiceCategory.LAUNDRY,
     accentHex = 0xFF6366F1,
     packageNames = listOf("com.midea.vm.washer", "com.ujing.app"),
     alipaySearchKeyword = "U净",
     qrKeywords = listOf("ujing", "midea", "xiaojing", "u-clean"),
-    preferredMode = LaunchMode.ALIPAY_MINI_APP
+    preferredMode = LaunchMode.AUTO_SMART
   )
 
   private fun pangguai() = LifeServiceItem(

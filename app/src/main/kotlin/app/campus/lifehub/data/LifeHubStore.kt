@@ -120,17 +120,24 @@ class LifeHubStore(context: Context) {
     val drinkIds = setOf("life798", "zhuli_water")
     val repairedServices = (if (parsed.services.isEmpty()) ServicePresets.defaultServices() else parsed.services)
       .map { svc ->
-        if (parsed.schemaVersion < 3 && svc.id in drinkIds && svc.category == ServiceCategory.SHOWER) {
-          svc.copy(category = ServiceCategory.DRINK)
-        } else {
-          svc
+        var next = svc
+        if (parsed.schemaVersion < 3 && next.id in drinkIds && next.category == ServiceCategory.SHOWER) {
+          next = next.copy(category = ServiceCategory.DRINK)
         }
+        // v1.3.1 (schemaVersion=6) 修复：之前默认将 U净 锁死在 ALIPAY_MINI_APP 且 preferNoAppMode=true，
+        // 导致未绑设备码时直跳支付宝搜索而不是拉起已安装的 App；迁移时平滑切回 AUTO_SMART（已装优先直开）
+        if (parsed.schemaVersion < 6 && next.id == "ujing" && next.preferredMode == app.campus.lifehub.model.LaunchMode.ALIPAY_MINI_APP && next.alipayAppId.isBlank()) {
+          next = next.copy(preferredMode = app.campus.lifehub.model.LaunchMode.AUTO_SMART)
+        }
+        next
       }
     // 老版本升级或导入已有备份时，默认视为已完成首次引导
     val completedOnboarding = if (parsed.schemaVersion < 5) true else parsed.onboardingCompleted
+    val migratedPreferNoApp = if (parsed.schemaVersion < 6) false else parsed.preferNoAppMode
     parsed.copy(
-      schemaVersion = 5,
+      schemaVersion = 6,
       onboardingCompleted = completedOnboarding,
+      preferNoAppMode = migratedPreferNoApp,
       services = repairedServices
     )
   }
