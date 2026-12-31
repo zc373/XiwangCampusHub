@@ -26,17 +26,29 @@ import app.campus.lifehub.routing.QrParseResult
 import app.campus.lifehub.routing.QrRouter
 import app.campus.lifehub.routing.ServiceLauncher
 import app.campus.lifehub.tile.BaseQuickLaunchTileService
+import app.campus.lifehub.tools.BundleMergeResult
+import app.campus.lifehub.tools.ContactCategory
+import app.campus.lifehub.tools.DormBundleCodec
+import app.campus.lifehub.tools.DormBundlePayload
+import app.campus.lifehub.tools.DormContactHelper
+import app.campus.lifehub.tools.DormContactMemo
+import app.campus.lifehub.tools.DormTimerManager
+import app.campus.lifehub.tools.DormToolsState
+import app.campus.lifehub.tools.DormToolsStore
+import app.campus.lifehub.tools.PickupMemoItem
+import app.campus.lifehub.tools.TimerCategory
+import app.campus.lifehub.tools.TimerTickSnapshot
 import app.campus.lifehub.update.ApkInstallOutcome
 import app.campus.lifehub.update.RemoteUpdateManager
 import app.campus.lifehub.update.UpdateUiState
 import kotlinx.coroutines.Dispatchers
-import java.io.File
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 class LifeHubViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,6 +76,9 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
   private val _adSkipServiceEnabled = MutableStateFlow(false)
   val adSkipServiceEnabled: StateFlow<Boolean> = _adSkipServiceEnabled.asStateFlow()
 
+  private val _adSkipServiceAlive = MutableStateFlow(false)
+  val adSkipServiceAlive: StateFlow<Boolean> = _adSkipServiceAlive.asStateFlow()
+
   private val _batteryOptimizationIgnored = MutableStateFlow(false)
   val batteryOptimizationIgnored: StateFlow<Boolean> = _batteryOptimizationIgnored.asStateFlow()
 
@@ -74,6 +89,10 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
   val captureUntilMs: StateFlow<Long> = AdSkipStore.captureUntilMs
   val capturedCandidates: StateFlow<List<CapturedCandidateNode>> = AdSkipStore.capturedCandidates
 
+  // 宿舍实用工具箱状态流与倒计时实时流（独立于主配置状态，减少跨 Tab 无效重组）
+  val dormToolsState: StateFlow<DormToolsState> = DormToolsStore.stateFlow(application)
+  val timerSnapshot: StateFlow<TimerTickSnapshot> = DormTimerManager.snapshot
+
   private val _updateUiState = MutableStateFlow(
     RemoteUpdateManager.getLocalVersion(application).let { (code, name) ->
       UpdateUiState(localVersionCode = code, localVersionName = name)
@@ -82,21 +101,12 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
   val updateUiState: StateFlow<UpdateUiState> = _updateUiState.asStateFlow()
   private var startupUpdateChecked = false
 
-  /**
-   * 串行落盘队列。
-   *
-   * 旧实现是每次 updateState 都 `viewModelScope.launch(Dispatchers.IO) { mutex.withLock { save() } }`。
-   * Mutex 只保证互斥、不保证顺序：Dispatchers.IO 是一个多线程池，UI 线程按 A→B→C 发出三次写入，
-   * B 可能比 A 先抢到锁，实际落盘顺序变成 B→C→A，最后写入的是**旧快照 A**，
-   * 用户刚做的 C 就被静默回滚了——连点两次主题色、快速删两个设备都能触发。
-   *
-   * 改成 Channel + 单个消费者协程：入队顺序即落盘顺序，天然 FIFO。
-   * CONFLATED 保证队列里最多只有一个待写快照，连点十次只写最后一次，也不会积压。
-   */
   private val persistQueue = Channel<LifeHubState>(Channel.CONFLATED)
 
   init {
     AdSkipStore.ensureLoaded(application)
+    DormToolsStore.ensureLoaded(application)
+    DormTimerManager.ensureInitialized(application)
     refreshAdShieldStatus()
     refreshInstallationStatus(force = true)
     viewModelScope.launch(Dispatchers.IO) {
@@ -109,7 +119,9 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
   fun refreshAdShieldStatus() {
     val ctx = getApplication<Application>()
     _adSkipServiceEnabled.value = AdShieldSystemHelper.isAccessibilityServiceEnabled(ctx)
+    _adSkipServiceAlive.value = AdShieldSystemHelper.isAccessibilityServiceAlive(ctx)
     _batteryOptimizationIgnored.value = AdShieldSystemHelper.isIgnoringBatteryOptimizations(ctx)
+    DormTimerManager.refreshNow(ctx)
   }
 
   fun setAdSkipEnabled(enabled: Boolean) {
@@ -178,14 +190,6 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     AdSkipStore.update(getApplication()) { it.copy(recentLogs = emptyList()) }
   }
 
-  /**
-   * 探测本机已安装的校园服务应用。
-   *
-   * MainActivity.onResume 每次回前台都会调用本方法。包名探测属于"个人信息处理活动"，
-   * 高频重复枚举应用列表容易被判定为《App 违法违规收集使用个人信息行为认定方法》
-   * 第四条第 4 项"收集频度超出实际需要"，因此在 30 秒内直接复用上一次结果；
-   * 服务增删等需要立即刷新的场景走 refreshInstallationStatus(force = true)。
-   */
   private var lastInstallScanAt = 0L
 
   fun refreshInstallationStatus(force: Boolean = false) {
@@ -201,7 +205,6 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
         svc.id to ServiceLauncher.resolveInstalledPackageForService(ctx, svc)
       }
       _installedPackages.value = map
-      // 若通过名称模糊匹配到了校园三件套的定制包名（如惠生活796等），自动加入跳广告护航白名单
       val coreIds = setOf("zhuli_shower", "life798", "ujing")
       val detectedCorePkgs = coreIds.mapNotNull { map[it] }
         .filter { it !in AdShieldPresets.protectedSensitivePackages }
@@ -244,7 +247,6 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     }
     updatedSnapshot?.let(::persistAsync)
     if (refreshPackages) {
-      // 服务列表本身变了（增删/改包名），必须立刻重测，跳过 30 秒节流
       refreshInstallationStatus(force = true)
     }
     if (refreshTiles) {
@@ -279,7 +281,14 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
   fun setUpdateSourceUrl(url: String) {
     val clean = url.trim().ifBlank { RemoteUpdateManager.DEFAULT_UPDATE_SOURCE }
     updateState { it.copy(updateSourceUrl = clean) }
-    _updateUiState.update { it.copy(statusMessage = "已保存更新源：$clean", latestCheck = null, readyApkPath = null) }
+    _updateUiState.update {
+      it.copy(
+        statusMessage = "已保存更新源：$clean",
+        latestCheck = null,
+        readyApkPath = null,
+        readyApkSha256 = null
+      )
+    }
   }
 
   fun setAllowNetworkUpdate(enabled: Boolean) {
@@ -314,20 +323,28 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     _updateUiState.update {
       it.copy(
         checkingUpdate = true,
-        statusMessage = if (silent) it.statusMessage else "正在通过国内加速源检查最新版本…"
+        statusMessage = if (silent) it.statusMessage else "正在并发检查多源最新版本…"
       )
     }
     val ctx = getApplication<Application>()
     viewModelScope.launch(Dispatchers.IO) {
       val result = RemoteUpdateManager.checkAppUpdate(ctx, st.updateSourceUrl)
       result.onSuccess { outcome ->
-        _updateUiState.update {
-          it.copy(
+        _updateUiState.update { current ->
+          val manifestSha = outcome.manifest.apkSha256.trim()
+          val keepCachedApk = current.readyApkPath != null &&
+            !current.readyApkSha256.isNullOrBlank() &&
+            current.readyApkSha256.equals(manifestSha, ignoreCase = true)
+          current.copy(
             checkingUpdate = false,
             latestCheck = outcome,
+            readyApkPath = if (keepCachedApk) current.readyApkPath else null,
+            readyApkSha256 = if (keepCachedApk) current.readyApkSha256 else null,
             statusMessage = when {
               outcome.hasNewerApk -> "发现新版 v${outcome.manifest.versionName}，可一键原地升级"
-              silent -> it.statusMessage
+              outcome.manifest.versionCode > outcome.localVersionCode && !outcome.isSdkCompatible ->
+                "发现新版 v${outcome.manifest.versionName}，但需要 Android API ${outcome.manifest.minAndroidSdk}+"
+              silent -> current.statusMessage
               else -> "当前已是最新版本（v${outcome.localVersionName}）"
             }
           )
@@ -336,7 +353,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
         _updateUiState.update {
           it.copy(
             checkingUpdate = false,
-            statusMessage = if (silent) it.statusMessage else "检查更新失败：${err.message ?: "请检查网络或更新源是否已发布"}"
+            statusMessage = if (silent) it.statusMessage else "检查更新失败：${err.message ?: "请检查网络或更新源"}"
           )
         }
       }
@@ -355,7 +372,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     _updateUiState.update {
       it.copy(
         syncingRules = true,
-        statusMessage = if (silent) it.statusMessage else "正在拉取云端跳广告规则…"
+        statusMessage = if (silent) it.statusMessage else "正在并发同步云端跳广告规则…"
       )
     }
     val ctx = getApplication<Application>()
@@ -377,7 +394,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
             statusMessage = if (silent) {
               it.statusMessage
             } else {
-              "云端跳广告规则已更新至 v${p.rulesVersion}（${p.skipKeywords.size} 词 / ${p.skipViewIds.size} ID），立即生效！"
+              "云端跳广告规则已更新至 v${p.rulesVersion}（${p.skipKeywords.size} 词 / ${p.skipViewIds.size} ID），立即生效"
             }
           )
         }
@@ -385,7 +402,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
         _updateUiState.update {
           it.copy(
             syncingRules = false,
-            statusMessage = if (silent) it.statusMessage else "同步规则失败：${err.message ?: "云端规则尚未发布或网络异常"}"
+            statusMessage = if (silent) it.statusMessage else "同步规则失败：${err.message ?: "请检查网络"}"
           )
         }
       }
@@ -400,16 +417,21 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
       return
     }
     val ctx = getApplication<Application>()
+    val expectedSha = check.manifest.apkSha256.trim()
     val cachedPath = ui.readyApkPath
     if (!cachedPath.isNullOrBlank()) {
       val cachedFile = File(cachedPath)
-      if (cachedFile.exists()) {
-        when (val outcome = RemoteUpdateManager.launchApkInstaller(ctx, cachedFile)) {
+      // 复用缓存安装前强制重新核验 SHA-256，防止旧包残留或文件损坏
+      if (cachedFile.exists() && RemoteUpdateManager.verifyFileSha256(cachedFile, expectedSha)) {
+        when (val outcome = RemoteUpdateManager.launchApkInstaller(ctx, cachedFile, expectedSha256 = expectedSha)) {
           ApkInstallOutcome.LaunchedInstaller -> onFeedback("已唤起系统安装器，请点更新完成原地升级")
           ApkInstallOutcome.NeedInstallPermission -> onNeedInstallPermission()
           is ApkInstallOutcome.Failed -> onFeedback(outcome.message)
         }
         return
+      } else {
+        runCatching { cachedFile.delete() }
+        _updateUiState.update { it.copy(readyApkPath = null, readyApkSha256 = null) }
       }
     }
     if (!st.allowNetworkUpdate || ui.downloadingApk) return
@@ -432,10 +454,11 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
             downloadingApk = false,
             downloadProgress = 1f,
             readyApkPath = file.absolutePath,
+            readyApkSha256 = expectedSha,
             statusMessage = "下载完成且 SHA-256 校验通过，正在调起安装器…"
           )
         }
-        when (val installOutcome = RemoteUpdateManager.launchApkInstaller(ctx, file)) {
+        when (val installOutcome = RemoteUpdateManager.launchApkInstaller(ctx, file, expectedSha256 = expectedSha)) {
           ApkInstallOutcome.LaunchedInstaller -> onFeedback("SHA-256 校验通过，已唤起系统安装器")
           ApkInstallOutcome.NeedInstallPermission -> onNeedInstallPermission()
           is ApkInstallOutcome.Failed -> onFeedback(installOutcome.message)
@@ -445,12 +468,87 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
           it.copy(
             downloadingApk = false,
             downloadProgress = 0f,
+            readyApkPath = null,
+            readyApkSha256 = null,
             statusMessage = "下载/校验失败：${err.message ?: "请稍后重试"}"
           )
         }
       }
     }
   }
+
+  // ==================== 宿舍实用工具箱（倒计时 / 取件码 / 应急备忘 / 分享码） ====================
+
+  fun startTimerPreset(presetId: String): TimerTickSnapshot =
+    DormTimerManager.startPreset(getApplication(), presetId)
+
+  fun startCustomTimer(minutes: Int, label: String, category: TimerCategory = TimerCategory.CUSTOM): TimerTickSnapshot =
+    DormTimerManager.startCustom(getApplication(), minutes, label, category)
+
+  fun pauseTimer(): TimerTickSnapshot = DormTimerManager.pause(getApplication())
+
+  fun resumeTimer(): TimerTickSnapshot = DormTimerManager.resume(getApplication())
+
+  fun extendTimerMinutes(extraMinutes: Int = 5): TimerTickSnapshot =
+    DormTimerManager.extendMinutes(getApplication(), extraMinutes)
+
+  fun cancelTimer() = DormTimerManager.cancel(getApplication())
+
+  fun acknowledgeFinishedTimer() = DormTimerManager.acknowledgeFinished(getApplication())
+
+  fun addPickupFromSms(rawText: String): Result<List<PickupMemoItem>> =
+    DormToolsStore.addPickupFromSms(getApplication(), rawText)
+
+  fun addPickupManual(stationName: String, pickupCode: String, courierBrand: String = ""): Result<PickupMemoItem> =
+    DormToolsStore.addPickupManual(getApplication(), stationName, pickupCode, courierBrand)
+
+  fun setPickupDone(id: String, pickedUp: Boolean) =
+    DormToolsStore.setPickupDone(getApplication(), id, pickedUp)
+
+  fun deletePickupMemo(id: String) =
+    DormToolsStore.deletePickupMemo(getApplication(), id)
+
+  fun archiveCompletedPickups(): Int =
+    DormToolsStore.archiveCompletedPickups(getApplication())
+
+  fun updateContactMemo(id: String, phoneNumber: String, locationOrNote: String? = null, title: String? = null) =
+    DormToolsStore.updateContactMemo(getApplication(), id, phoneNumber, locationOrNote, title)
+
+  fun addCustomContactMemo(
+    title: String,
+    phoneNumber: String,
+    locationOrNote: String = "",
+    category: ContactCategory = ContactCategory.CUSTOM
+  ): Result<DormContactMemo> =
+    DormToolsStore.addCustomContactMemo(getApplication(), title, phoneNumber, locationOrNote, category)
+
+  fun deleteContactMemo(id: String) =
+    DormToolsStore.deleteContactMemo(getApplication(), id)
+
+  fun openContactDialer(phoneNumber: String): Boolean =
+    DormContactHelper.openDialer(getApplication(), phoneNumber)
+
+  fun encodeDormShareBundle(dormLabel: String = ""): Result<String> =
+    DormBundleCodec.encodeBundle(_state.value.devices, dormLabel = dormLabel)
+
+  fun isDormBundlePayload(raw: String): Boolean = DormBundleCodec.isBundlePayload(raw)
+
+  fun decodeDormBundle(raw: String): Result<DormBundlePayload> = DormBundleCodec.decodeBundle(raw)
+
+  fun importDormBundleDevices(payload: DormBundlePayload): BundleMergeResult {
+    val result = DormBundleCodec.mergeDevices(
+      existing = _state.value.devices,
+      incoming = payload.devices
+    )
+    if (result.addedCount > 0) {
+      updateState(refreshTiles = true) { st ->
+        st.copy(devices = result.mergedDevices)
+      }
+    }
+    return result
+  }
+
+  // ==================== 校园服务与收藏设备核心逻辑 ====================
 
   fun findSavedDeviceByQr(rawQr: String): SavedDevice? {
     val clean = rawQr.trim()
@@ -496,7 +594,6 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     updateState { it.copy(onboardingCompleted = true) }
   }
 
-  /** 用户勾选"我已阅读"后调用；updateState 会自动持久化，之后不再弹声明。 */
   fun acceptDisclaimer() {
     updateState { it.copy(disclaimerAccepted = true) }
   }
@@ -534,6 +631,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
       preferNoAppMode = _state.value.preferNoAppMode
     )
     if (outcome.success) {
+      DormToolsStore.recordUsageForCategory(ctx, service.category, service.name)
       updateState { st ->
         st.copy(
           services = st.services.map {
@@ -558,6 +656,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     }
     val outcome = ServiceLauncher.launchDevice(ctx, device, linked)
     if (outcome.success) {
+      DormToolsStore.recordUsageForCategory(ctx, device.category, device.name)
       val now = System.currentTimeMillis()
       updateState { st ->
         st.copy(
@@ -724,7 +823,6 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
 
   fun importConfigJson(raw: String): Result<Unit> {
     return store.importJson(raw).map { imported ->
-      // 保留当前已同意的免责声明状态，避免导入旧版备份后被踢回首启闸门
       val merged = imported.copy(
         disclaimerAccepted = _state.value.disclaimerAccepted || imported.disclaimerAccepted
       )
@@ -735,9 +833,7 @@ class LifeHubViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
-
   private companion object {
-    /** 30 秒：把包名枚举压到'按需'水平，而不是每回前台扫一遍。 */
     const val INSTALL_SCAN_MIN_INTERVAL_MS = 30_000L
   }
 }

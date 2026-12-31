@@ -249,4 +249,50 @@ class AdNodeMatcherTest {
     assertEquals("右上区域", candidates[0].positionHint)
     assertEquals("跳过本页", candidates[1].label)
   }
+
+  @Test
+  fun protectsSensitiveSmsVerificationAndPaymentScreensAcrossAllLayers() {
+    // 短信验证码页含右上角 5s 倒计时与用户自定义词，绝不能误触
+    val smsHint = node(1, text = "请输入短信验证码", clickable = false, rect = UiRect(80, 420, 620, 500))
+    val countdown = node(2, text = "5s", clickable = true, rect = UiRect(900, 100, 1020, 170))
+    val customBtn = node(3, text = "立即关闭", clickable = true, rect = UiRect(860, 200, 1020, 270))
+    val hit = AdNodeMatcher.findAdSkipTarget(
+      nodes = listOf(smsHint, countdown, customBtn),
+      screenWidth = screenW,
+      screenHeight = screenH,
+      customKeywords = listOf("立即关闭")
+    )
+    assertNull("验证码敏感页面不得触发任何跳过或自定义词点击", hit)
+  }
+
+  @Test
+  fun ignoresNormalDontShowAgainAndDetailPageTopBarCloseIcon() {
+    // 普通通知弹窗的“不再提示”不得无条件误点
+    val dontShowAgain = node(1, text = "不再提示", clickable = true, rect = UiRect(200, 1400, 440, 1480))
+    assertNull(
+      "通用“不再提示”不应触发误触",
+      AdNodeMatcher.findAdSkipTarget(listOf(dontShowAgain), screenW, screenH)
+    )
+
+    // 普通详情页包含“查看详情”+ 顶部标题栏 ic_close，绝不能误关详情页
+    val detailText = node(10, text = "水控设备故障说明 查看详情", clickable = false, rect = UiRect(100, 500, 800, 580))
+    val topBarClose = node(
+      11,
+      text = "",
+      viewId = "com.whxinna.userplatform:id/ic_close",
+      clickable = true,
+      rect = UiRect(940, 80, 1020, 160) // centerY = 120 < 2400 * 0.14 = 336（顶部导航栏区域）
+    )
+    assertNull(
+      "普通详情页与顶部导航栏关闭图标绝不能误关",
+      AdNodeMatcher.findAdSkipTarget(listOf(detailText, topBarClose), screenW, screenH)
+    )
+
+    // 即使页面出现“优惠券”词，顶部导航栏区域的通用 iv_close 也不应被误关
+    val couponText = node(20, text = "我的优惠券", clickable = false, rect = UiRect(120, 360, 460, 420))
+    assertNull(
+      "顶部导航栏通用关闭图标绝不能在业务页误关",
+      AdNodeMatcher.findAdSkipTarget(listOf(couponText, topBarClose), screenW, screenH)
+    )
+  }
 }

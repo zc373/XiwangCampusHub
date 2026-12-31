@@ -19,7 +19,7 @@ Push-Location $linkPath
 try {
   & gradle.bat testDebugUnitTest lintDebug assembleRelease --no-daemon --no-configuration-cache
   $apk = Join-Path $linkPath "app\build\outputs\apk\release\app-release.apk"
-  $out = Join-Path $PSScriptRoot "希望校园-西交希望学院专属零广告版-v1.3.0.apk"
+  $out = Join-Path $PSScriptRoot "希望校园-西交希望学院专属零广告版-v1.4.0.apk"
   Copy-Item -Force $apk $out
   Write-Host "BUILD_OK: $out"
 } finally {

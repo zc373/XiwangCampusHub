@@ -1,9 +1,10 @@
 ﻿param(
   [string]$GithubRepo = "zc373/XiwangCampusHub",
   [string[]]$Changelog = @(
-    "新增远程更新中心：支持跳广告规则免重装热更新",
-    "支持应用内 SHA-256 安全校验原地覆盖升级（收藏设备不丢失）",
-    "支持多源国内 CDN 自动加速与自由切换 Cloudflare/Gitee 更新源"
+    "全新三栏极简高质感前端重铸：直达 / 工具箱 / 护航与设置清晰分区，告别拥挤堆砌",
+    "新增四大宿舍实用工具：洗衣洗澡倒计时提醒、整套设备室友一键共享码、快递取件码快存与生活省时统计看板",
+    "重构多源并发取最高版本号更新引擎：彻底告别旧缓存卡死，支持安装前双重 SHA-256 安全校验原地升级",
+    "无障碍跳广告引擎深度加固：新增服务假死检测三态提示、支付/验证码页面全局防误触与零节点泄漏"
   ),
   [switch]$PushGithubRelease
 )
@@ -35,6 +36,10 @@ $tag = "v$vName"
 Push-Location $linkPath
 try {
   & gradle.bat testDebugUnitTest lintDebug assembleRelease --no-daemon --no-configuration-cache
+  if ($LASTEXITCODE -ne 0) {
+    throw "Gradle 构建或测试失败（exit=$LASTEXITCODE）"
+  }
+
   $rawApk = Join-Path $linkPath "app\build\outputs\apk\release\app-release.apk"
   $apkFileName = "XiwangCampus-$tag.apk"
   $updateDir = Join-Path $PSScriptRoot "update"
@@ -52,29 +57,39 @@ try {
 
   $owner = $GithubRepo.Split('/')[0]
   $repo = $GithubRepo.Split('/')[1]
+
+  # 使用泛型 List 防止 PowerShell ConvertTo-Json 将单元素数组扁平化为字符串
+  $changelogList = [System.Collections.Generic.List[string]]::new()
+  foreach ($line in $Changelog) {
+    if (-not [string]::IsNullOrWhiteSpace($line)) {
+      $changelogList.Add($line.Trim())
+    }
+  }
+  $mirrorList = [System.Collections.Generic.List[string]]::new()
+  $mirrorList.Add("https://$owner.github.io/$repo/app-release.apk")
+  $mirrorList.Add("https://fastly.jsdelivr.net/gh/$owner/$repo@$tag/update/app-release.apk")
+  $mirrorList.Add("https://cdn.jsdelivr.net/gh/$owner/$repo@$tag/update/app-release.apk")
+
   $manifest = [ordered]@{
     versionCode   = $vCode
     versionName   = $vName
     releasedAt    = (Get-Date -Format "yyyy-MM-dd")
-    changelog     = $Changelog
+    changelog     = $changelogList
     apkUrl        = "https://github.com/$owner/$repo/releases/download/$tag/$apkFileName"
-    mirrorApkUrls = @(
-      "https://$owner.github.io/$repo/app-release.apk",
-      "https://fastly.jsdelivr.net/gh/$owner/$repo@main/update/app-release.apk"
-    )
+    mirrorApkUrls = $mirrorList
     apkSha256     = $sha256
     apkSizeBytes  = $sizeBytes
     minAndroidSdk = 26
     rulesVersion  = $rulesVer
     rulesUrl      = "ad_rules.json"
   }
-  $manifestJson = $manifest | ConvertTo-Json -Depth 4
+  $manifestJson = ($manifest | ConvertTo-Json -Depth 4) + "`n"
   [System.IO.File]::WriteAllText((Join-Path $updateDir "update.json"), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
   Write-Host "=========================================="
   Write-Host "LOCAL RELEASE READY!"
   Write-Host "APK        : $outApkRoot"
-  Write-Host "Update Dir : $updateDir (可直接整包上传至 Cloudflare Pages / Gitee / GitHub Pages)"
+  Write-Host "Update Dir : $updateDir (推送 update/ 到 main 将自动秒更 GitHub Pages)"
   Write-Host "Version    : $vName (code=$vCode)"
   Write-Host "SHA-256    : $sha256"
   Write-Host "=========================================="
@@ -82,8 +97,16 @@ try {
   if ($PushGithubRelease) {
     $releaseApkCopy = Join-Path $env:TEMP $apkFileName
     Copy-Item -Force $rawApk $releaseApkCopy
-    & gh release create $tag $releaseApkCopy --repo $GithubRepo --title "希望校园 $tag" --notes ($Changelog -join "`n- ") --latest
-    Remove-Item -Force $releaseApkCopy -ErrorAction SilentlyContinue
+    try {
+      & gh release view $tag --repo $GithubRepo *> $null
+      if ($LASTEXITCODE -eq 0) {
+        & gh release upload $tag $releaseApkCopy --repo $GithubRepo --clobber
+      } else {
+        & gh release create $tag $releaseApkCopy --repo $GithubRepo --title "希望校园 $tag" --notes ("- " + ($changelogList -join "`n- ")) --latest
+      }
+    } finally {
+      Remove-Item -Force $releaseApkCopy -ErrorAction SilentlyContinue
+    }
   }
 } finally {
   Pop-Location

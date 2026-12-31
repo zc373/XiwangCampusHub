@@ -14,5 +14,5 @@
   <string name="shortcut_laundry_short">Laundry</string>
   <string name="shortcut_laundry_long">Ad-free Ujing laundry shortcut</string>
   <string name="ad_skip_service_label">XiwangCampus Ad-Skip Guard</string>
-  <string name="ad_skip_service_description">Automatically skips splash and popup ads strictly inside user-selected campus apps (Zhuli, Life798, Ujing). Zero network permission, never monitors WeChat or Alipay.</string>
+  <string name="ad_skip_service_description">Automatically skips splash and popup ads locally inside user-selected campus apps (Zhuli, Life798, Ujing). Runs completely on-device, never monitors WeChat or Alipay, and never uploads personal data.</string>
 </resources>

@@ -76,7 +76,9 @@ object AdNodeMatcher {
   private val sensitiveBusinessScreenSignals = listOf(
     "确认支付", "立即支付", "确认付款", "钱包充值", "账户余额",
     "蓝牙连接", "正在连接设备", "开始洗澡", "开始用水", "停止用水",
-    "订单结算", "立即启动洗衣", "选择洗涤模式", "短信验证码"
+    "订单结算", "立即启动洗衣", "选择洗涤模式", "短信验证码",
+    "获取验证码", "重新发送", "输入验证码", "微信支付", "支付宝支付",
+    "绑定水表", "启动设备"
   )
 
   private val knownAdSkipViewIdHints = listOf(
@@ -105,7 +107,11 @@ object AdNodeMatcher {
   )
 
   private val explicitCloseLabels = listOf(
-    "关闭广告", "跳过广告", "关闭弹窗", "不再提示", "关闭推广", "残忍拒绝"
+    "关闭广告", "跳过广告", "关闭推广"
+  )
+
+  private val promoDismissLabels = listOf(
+    "关闭弹窗", "残忍拒绝"
   )
 
   private val interactiveAdSignals = listOf(
@@ -116,13 +122,16 @@ object AdNodeMatcher {
 
   private val promoPopupSignals = listOf(
     "优惠券", "领红包", "立即领取", "去逛逛", "广告", "推广",
-    "免费领", "限时福利", "会员特惠", "查看详情", "前往淘宝",
+    "免费领", "限时福利", "会员特惠", "前往淘宝",
     "前往京东", "前往拼多多", "新人专享", "专享好礼"
   )
 
-  private val popupCloseIdHints = listOf(
-    "iv_close", "img_close", "btn_close", "close_btn",
-    "dialog_close", "popup_close", "ic_close", "cancel_ad"
+  private val strongPopupCloseIdHints = listOf(
+    "dialog_close", "popup_close", "cancel_ad", "ad_close", "close_ad"
+  )
+
+  private val genericCloseIdHints = listOf(
+    "iv_close", "img_close", "btn_close", "close_btn", "ic_close"
   )
 
   private val skipTextRegex = Regex(
@@ -148,6 +157,14 @@ object AdNodeMatcher {
     val cleanCustomIds = customViewIds.map { it.trim().lowercase() }.filter { it.length >= 3 }
     val visibleNodes = nodes.filter { it.visibleToUser && it.bounds.width > 0 && it.bounds.height > 0 }
     if (visibleNodes.isEmpty()) return null
+
+    // 全局安全闸门：当前屏幕处于支付、充值、蓝牙水控、启动洗衣或验证码等敏感业务页面时，
+    // 第 0~5 层全部短路跳过，彻底杜绝验证码倒计时或业务弹窗被误触。
+    val hasBusinessSignal = visibleNodes.any { node ->
+      val label = primaryLabel(node)
+      label.isNotBlank() && sensitiveBusinessScreenSignals.any { sig -> label.contains(sig, ignoreCase = true) }
+    }
+    if (hasBusinessSignal) return null
 
     // 第 0 层：用户自定义控件 viewId（精准匹配纯图标无文字按钮）
     if (cleanCustomIds.isNotEmpty()) {
@@ -225,33 +242,36 @@ object AdNodeMatcher {
       }
     }
 
-    // 第 5 层：居中商业推广/领券弹窗的纯图标关闭按钮（严格防业务弹窗误触）
-    val hasBusinessSignal = visibleNodes.any { node ->
+    // 第 5 层：居中商业推广/领券弹窗的关闭按钮（严格收敛，避免误关普通页面顶部标题栏的关闭/返回按钮）
+    val hasPromoSignal = visibleNodes.any { node ->
       val label = primaryLabel(node)
-      label.isNotBlank() && sensitiveBusinessScreenSignals.any { sig -> label.contains(sig, ignoreCase = true) }
+      label.isNotBlank() && promoPopupSignals.any { sig -> label.contains(sig, ignoreCase = true) }
     }
-    if (!hasBusinessSignal) {
-      val hasPromoSignal = visibleNodes.any { node ->
+    if (hasPromoSignal) {
+      val popupClose = visibleNodes.firstOrNull { node ->
+        val b = node.bounds
+        if (isExcludedText(node)) return@firstOrNull false
         val label = primaryLabel(node)
-        label.isNotBlank() && promoPopupSignals.any { sig -> label.contains(sig, ignoreCase = true) }
+        val compact = label.replace("\n", " ").trim()
+        val isPromoDismissText = promoDismissLabels.any { compact.equals(it, ignoreCase = true) } &&
+          isReasonableSkipBox(b, screenWidth, screenHeight)
+        if (isPromoDismissText) {
+          return@firstOrNull node.clickable || findClickableAncestor(node, byId) != null
+        }
+
+        val smallIcon = b.width in 24..(screenWidth * 0.15f).toInt() &&
+          b.height in 24..(screenHeight * 0.09f).toInt()
+        if (!smallIcon) return@firstOrNull false
+        val vid = node.viewId.lowercase()
+        val isStrongDialogCloseId = strongPopupCloseIdHints.any { vid.contains(it) }
+        val isGenericClose = genericCloseIdHints.any { vid.contains(it) } || isCloseIconLabel(label)
+        // 通用 iv_close/ic_close 或 × 号必须不在页面最顶部导航栏（前 14% 高度），防止误关普通详情页
+        val notInTopAppBar = b.centerY > (screenHeight * 0.14f).toInt()
+        val matched = isStrongDialogCloseId || (isGenericClose && notInTopAppBar)
+        matched && (node.clickable || findClickableAncestor(node, byId) != null)
       }
-      if (hasPromoSignal) {
-        val popupClose = visibleNodes.firstOrNull { node ->
-          val b = node.bounds
-          val smallIcon = b.width in 24..(screenWidth * 0.15f).toInt() &&
-            b.height in 24..(screenHeight * 0.09f).toInt()
-          if (!smallIcon) return@firstOrNull false
-          if (isExcludedText(node)) return@firstOrNull false
-          val vid = node.viewId.lowercase()
-          val label = primaryLabel(node)
-          val idMatchesClose = popupCloseIdHints.any { vid.contains(it) }
-          val labelMatchesClose = isCloseIconLabel(label)
-          (idMatchesClose || labelMatchesClose) &&
-            (node.clickable || findClickableAncestor(node, byId) != null)
-        }
-        if (popupClose != null) {
-          return buildResult(popupClose, byId, "推广弹窗关闭图标")
-        }
+      if (popupClose != null) {
+        return buildResult(popupClose, byId, "推广弹窗关闭图标")
       }
     }
 

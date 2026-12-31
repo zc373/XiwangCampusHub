@@ -9,9 +9,11 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,11 +38,11 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.campus.lifehub.R
+import app.campus.lifehub.ui.components.HubDivider
+import app.campus.lifehub.ui.theme.LifeHubDesign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +81,7 @@ import kotlinx.coroutines.withContext
  * 项目对外链接与元信息。
  */
 object AppMeta {
-  const val GITHUB_URL = "https://github.com/anchend/CampusLifeHub"
+  const val GITHUB_URL = "https://github.com/zc373/XiwangCampusHub"
 }
 
 private enum class SponsorChannel(
@@ -85,27 +89,27 @@ private enum class SponsorChannel(
   @param:DrawableRes val drawableRes: Int,
   val fileName: String
 ) {
-  WECHAT("微信赞赏", R.drawable.sponsor_wechat, "CampusLifeHub_WeChat_Sponsor.png"),
-  ALIPAY("支付宝赞赏", R.drawable.sponsor_alipay, "CampusLifeHub_Alipay_Sponsor.png")
+  WECHAT("微信赞赏", R.drawable.sponsor_wechat, "XiwangCampusHub_WeChat_Sponsor.png"),
+  ALIPAY("支付宝赞赏", R.drawable.sponsor_alipay, "XiwangCampusHub_Alipay_Sponsor.png")
 }
 
-/** 免责声明正文：(章节标题, 段落列表)。文案改动请同步 PRIVACY.md 的免责声明一节。 */
 private val disclaimerSections: List<Pair<String, List<String>>> = listOf(
   "一、软件定位与使用范围" to listOf(
-    "1. 本软件是供用户本人整理其合法获取的校园设备二维码 / 链接的个人管理工具，提供本地收藏、清晰二维码重新生成与快捷跳转功能。",
+    "1. 本软件是供用户本人整理其合法获取的校园设备二维码 / 链接的个人管理工具，提供本地收藏、清晰二维码重新生成、宿舍工具与快捷跳转功能。",
     "2. 本软件仅供用户个人、非商业的日常使用；不得将本软件用于商业运营、有偿代操作、转售或任何违反法律法规的用途。"
   ),
   "二、与第三方平台的关系" to listOf(
-    "1. 本软件为独立个人作品，与任何校园服务平台（包括但不限于慧生活798、胖乖生活、U净洗衣、海尔洗衣等，以下称“第三方平台”）不存在关联、授权、委托或背书关系。",
+    "1. 本软件为独立个人作品，与任何校园服务平台（包括但不限于住理生活、慧生活798、U净洗衣、胖乖生活、海尔洗衣等，以下称“第三方平台”）不存在关联、授权、委托或背书关系。",
     "2. 本软件中出现的第三方平台名称与商标归其权利人所有，仅用于帮助用户识别服务归属，不构成任何商业合作或推荐暗示。如权利人认为相关引用不妥，可通过 GitHub 仓库提交 Issue，作者将及时处理。"
   ),
   "三、技术行为边界" to listOf(
     "1. 本软件不破解、不绕过、不干扰第三方平台的登录验证、支付流程、数据接口或技术保护措施，不收集、不上传任何第三方平台的账号凭证。",
-    "2. 快捷跳转仅通过 Android 系统标准 Intent 及客户端对外导出的入口唤起用户设备上已安装的官方客户端或系统浏览器，等同于用户自行点击其图标或轻触设备标签；后续登录、充值、支付等操作均由用户在官方应用内自行完成，本软件不代用户操作，也无法代用户操作。",
-    "3. 一切出站跳转（打开第三方应用、小程序或系统浏览器）均须经用户显式确认后才会执行，本软件不会自动跳转。"
+    "2. 快捷跳转仅通过 Android 系统标准 Intent 及客户端对外导出的入口唤起用户设备上已安装的官方客户端或系统浏览器，等同于用户自行点击其图标；后续登录、充值、支付等操作均由用户在官方应用内自行完成。",
+    "3. 内置无障碍跳广告护航仅在用户显式授权且明确勾选的校园白名单应用内工作，严格屏蔽微信、支付宝及系统支付界面。"
   ),
-  "四、数据与隐私" to listOf(
-    "1. 本软件不申请网络权限，纯离线本地运行，不上传、不追踪；收藏、偏好等全部数据仅存储在用户设备应用私有目录的本地 JSON 文件中。详见开源仓库中的 PRIVACY.md。"
+  "四、数据、网络与隐私" to listOf(
+    "1. 收藏设备、取件码、计时器、统计记录与偏好全部保存在设备本地应用私有目录，绝不上传、不追踪、不植入第三方统计或广告 SDK。",
+    "2. 网络权限仅用于在用户开启「允许联网远程更新」时，向用户信任的 HTTPS 更新源拉取版本清单、SHA-256 校验的安装包或跳广告规则，可随时在「护航与设置」中一键切回纯离线模式。"
   ),
   "五、用户义务与责任划分" to listOf(
     "1. 用户应确保所收藏的设备二维码 / 链接来源合法，并遵守第三方平台的服务协议及所在学校的相关管理规定。",
@@ -113,11 +117,10 @@ private val disclaimerSections: List<Pair<String, List<String>>> = listOf(
   ),
   "六、免责声明" to listOf(
     "1. 本软件按“现状”提供，作者不保证软件无错误、不中断，亦不保证第三方平台服务的持续性、准确性或可用性。",
-    "2. 在法律允许的范围内，作者不对因使用或无法使用本软件而产生的任何间接、附带或衍生损失（包括但不限于设备故障、平台规则变更、学校管理调整）承担责任。",
-    "3. 本声明任何条款如与法律强制性规定冲突而被认定无效，不影响其余条款的效力。"
+    "2. 在法律允许的范围内，作者不对因使用或无法使用本软件而产生的任何间接、附带或衍生损失承担责任。"
   ),
   "七、开源与联系" to listOf(
-    "1. 本软件在 GitHub 开源，欢迎通过仓库 Issue 反馈问题与建议。"
+    "1. 本软件基于 MIT 协议开源，欢迎通过 GitHub 仓库 Issue 反馈问题与建议。"
   ),
   "八、关于赞助" to listOf(
     "1. 本软件免费、无广告。若它帮到了你，可以自愿请作者喝杯咖啡；赞助纯属自愿感谢，不构成任何付费义务或服务承诺。"
@@ -125,8 +128,8 @@ private val disclaimerSections: List<Pair<String, List<String>>> = listOf(
 )
 
 private const val DISCLAIMER_PREAMBLE =
-  "希望校园（基于 MIT 开源项目 CampusLifeHub 面向西南交通大学希望学院定制）是免费个人工具。" +
-    "内置校园扫码聚合、白名单无障碍跳广告护航，以及可选的 HTTPS 远程更新（可随时切回纯离线）。勾选“我已阅读”并进入应用，即视为你已理解并接受以下说明。"
+  "希望校园（面向西南交通大学希望学院定制的开源效率工具）完全免费且不含任何商业广告。" +
+    "勾选“我已阅读”并进入应用，即视为你已理解并接受以下说明。"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -137,6 +140,7 @@ fun DisclaimerScreen(
   onClose: () -> Unit,
   onOpenGithub: () -> Unit
 ) {
+  val colors = LifeHubDesign.colors
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var agreed by remember { mutableStateOf(false) }
@@ -148,103 +152,147 @@ fun DisclaimerScreen(
 
   BackHandler(enabled = !firstRun) { onClose() }
 
-  Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+  Surface(modifier = Modifier.fillMaxSize(), color = colors.canvas) {
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .navigationBarsPadding()
-        .padding(horizontal = 24.dp, vertical = 16.dp)
+        .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+          modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.accentSoft),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.VerifiedUser,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(21.dp)
+          )
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
           Text(
-            text = if (firstRun) "欢迎使用 · 希望校园" else "免责声明与项目支持",
+            text = if (firstRun) "欢迎使用希望校园" else "免责声明与项目支持",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            color = colors.textPrimary
           )
           Text(
-            text = if (firstRun) "西交希望学院专属零广告聚合 · 5 秒速览即可进入" else "可随时在此复查使用条款、开源仓库与支持方式",
+            text = if (firstRun) "西交希望学院专属零广告校园工具" else "使用条款、开源仓库与支持方式",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = colors.textSecondary
           )
         }
         if (!firstRun) {
           IconButton(onClick = onClose) {
-            Icon(Icons.Rounded.Close, contentDescription = "关闭")
+            Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = colors.textSecondary)
           }
         }
       }
-      Spacer(Modifier.height(14.dp))
+
+      Spacer(Modifier.height(16.dp))
 
       Column(
         modifier = Modifier
           .weight(1f)
           .verticalScroll(rememberScrollState())
           .clip(RoundedCornerShape(20.dp))
-          .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+          .background(colors.card)
+          .border(BorderStroke(0.8.dp, colors.border), RoundedCornerShape(20.dp))
           .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        Text(DISCLAIMER_PREAMBLE, style = MaterialTheme.typography.bodyMedium)
+        Text(
+          text = DISCLAIMER_PREAMBLE,
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.textPrimary
+        )
+
         if (firstRun) {
           Column(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(14.dp))
-              .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.09f))
+              .background(colors.surfaceSubtle)
               .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            Text("三项核心承诺", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("1. 隐私绝不上传：收藏设备与扫码记录全留本机；联网权限仅用于你信任的远程更新源拉取新版/规则，可随时切纯离线。", style = MaterialTheme.typography.bodySmall)
-            Text("2. 严格白名单护航：内置无障碍跳广告只作用于你勾选的校园软件，绝不碰微信/支付宝。", style = MaterialTheme.typography.bodySmall)
-            Text("3. 保留完整原功能：不破解、不绕过支付与蓝牙水控，更新包强制 SHA-256 校验防篡改。", style = MaterialTheme.typography.bodySmall)
+            Text(
+              text = "三项核心承诺",
+              style = MaterialTheme.typography.titleSmall,
+              color = colors.textPrimary
+            )
+            Text(
+              text = "1. 隐私绝不上传：收藏设备、取件码与计时数据全留本机；联网仅用于信任更新源，可随时一键切纯离线。",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary
+            )
+            Text(
+              text = "2. 严格白名单护航：内置无障碍跳广告仅作用于勾选的校园软件，绝不触碰微信与支付宝。",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary
+            )
+            Text(
+              text = "3. 完整原功能与安全更新：不破解、不绕过支付与水控，APK 升级强制 SHA-256 校验防篡改。",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary
+            )
           }
           TextButton(onClick = { expandFullTerms = !expandFullTerms }) {
             Text(if (expandFullTerms) "收起完整法律条款" else "展开阅读完整免责条款（共 8 节）")
           }
         }
+
         if (expandFullTerms) {
           disclaimerSections.forEach { (title, paragraphs) ->
             Text(
               text = title,
               style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.SemiBold
+              color = colors.textPrimary
             )
             paragraphs.forEach { p ->
-              Text(p, style = MaterialTheme.typography.bodyMedium)
+              Text(
+                text = p,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+              )
             }
           }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        HubDivider()
 
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable { confirmOpenGithub = true }
-            .padding(12.dp),
+            .padding(vertical = 10.dp, horizontal = 4.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Icon(
             Icons.AutoMirrored.Rounded.OpenInNew,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.primary
+            tint = colors.accent
           )
           Spacer(Modifier.width(10.dp))
           Column(Modifier.weight(1f)) {
             Text(
               text = "GitHub 开源仓库（系统浏览器打开）",
               style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Medium
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary
             )
             Text(
               text = AppMeta.GITHUB_URL,
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
+              color = colors.textSecondary
             )
           }
         }
@@ -252,54 +300,62 @@ fun DisclaimerScreen(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable {
               saveFeedback = null
               showSponsorDialog = true
             }
-            .padding(12.dp),
+            .padding(vertical = 10.dp, horizontal = 4.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Icon(
             Icons.Rounded.Coffee,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.primary
+            tint = colors.accent
           )
           Spacer(Modifier.width(10.dp))
           Column(Modifier.weight(1f)) {
             Text(
               text = "请作者喝杯咖啡",
               style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Medium
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary
             )
             Text(
               text = "自愿赞助 · 支持微信与支付宝收款码",
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
+              color = colors.textSecondary
             )
           }
         }
       }
 
-      Spacer(Modifier.height(12.dp))
+      Spacer(Modifier.height(14.dp))
       if (firstRun) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clickable { agreed = !agreed },
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { agreed = !agreed }
+            .padding(vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Checkbox(checked = agreed, onCheckedChange = { agreed = it })
           Text(
             text = "我已阅读并理解上述声明，知悉本软件仅供个人使用",
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary
           )
         }
+        Spacer(Modifier.height(8.dp))
         Button(
           onClick = onAccept,
           enabled = agreed,
-          modifier = Modifier.fillMaxWidth()
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
         ) {
           Text("同意并进入")
         }
@@ -307,11 +363,17 @@ fun DisclaimerScreen(
           onClick = onDecline,
           modifier = Modifier.fillMaxWidth()
         ) {
-          Text("不同意并退出")
+          Text("不同意并退出", color = colors.textSecondary)
         }
       } else {
-        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-          Text("关闭")
+        Button(
+          onClick = onClose,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+        ) {
+          Text("返回")
         }
       }
     }
@@ -322,7 +384,7 @@ fun DisclaimerScreen(
       onDismissRequest = { confirmOpenGithub = false },
       title = { Text("前往系统浏览器") },
       text = {
-        Text("本应用不申请网络权限，将交由手机默认浏览器访问开源仓库：\n${AppMeta.GITHUB_URL}")
+        Text("将交由手机默认浏览器访问开源仓库：\n${AppMeta.GITHUB_URL}")
       },
       confirmButton = {
         TextButton(onClick = {
@@ -444,7 +506,7 @@ private fun saveSponsorDrawableToGallery(
     val values = ContentValues().apply {
       put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
       put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CampusLifeHub")
+      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/XiwangCampusHub")
       put(MediaStore.Images.Media.IS_PENDING, 1)
     }
     val resolver = context.contentResolver
@@ -464,7 +526,7 @@ private fun saveSponsorDrawableToGallery(
       runCatching { resolver.delete(uri, null, null) }
       false
     }
-    if (ok) "已保存到系统相册（Pictures/CampusLifeHub）" else "保存失败，请直接截屏保存"
+    if (ok) "已保存到系统相册（Pictures/XiwangCampusHub）" else "保存失败，请直接截屏保存"
   } finally {
     bitmap.recycle()
   }

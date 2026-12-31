@@ -39,6 +39,20 @@
   kotlinx.serialization.KSerializer serializer(...);
 }
 
+# Keep dorm tools BroadcastReceiver & serialization models/enums
+-keep class app.campus.lifehub.tools.DormTimerAlarmReceiver { *; }
+-keep,includedescriptorclasses class app.campus.lifehub.tools.**$$serializer { *; }
+-keepclassmembers class app.campus.lifehub.tools.** {
+  *** Companion;
+}
+-keepclasseswithmembers class app.campus.lifehub.tools.** {
+  kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclassmembers enum app.campus.lifehub.tools.** {
+  public static **[] values();
+  public static ** valueOf(java.lang.String);
+}
+
 # ViewModel 由 ViewModelProvider 反射实例化，构造器一旦被 R8 裁掉，
 # release 包冷启动会直接抛 "Cannot create an instance of class LifeHubViewModel"。
 # debug 包永远复现不了，只有装机才能发现。

@@ -143,7 +143,9 @@ object AdSkipStore {
     Thread(r, "adskip-store-io").apply { isDaemon = true }
   }
 
-  private val lock = Any()
+  // 内存状态锁与后台磁盘写入锁严格分离，避免磁盘 IO 阻塞无障碍主线程
+  private val stateLock = Any()
+  private val diskLock = Any()
   @Volatile
   private var initialized = false
 
@@ -184,14 +186,16 @@ object AdSkipStore {
 
   fun ensureLoaded(context: Context): AdSkipRuleConfig {
     if (initialized) return _config.value
-    synchronized(lock) {
+    synchronized(stateLock) {
       if (initialized) return _config.value
-      val file = File(context.applicationContext.filesDir, FILE_NAME)
-      val loaded = if (file.exists() && file.length() > 0L) {
-        runCatching { json.decodeFromString(AdSkipRuleConfig.serializer(), file.readText()) }
-          .getOrElse { AdSkipRuleConfig() }
-      } else {
-        AdSkipRuleConfig()
+      val loaded = synchronized(diskLock) {
+        val file = File(context.applicationContext.filesDir, FILE_NAME)
+        if (file.exists() && file.length() > 0L) {
+          runCatching { json.decodeFromString(AdSkipRuleConfig.serializer(), file.readText()) }
+            .getOrElse { AdSkipRuleConfig() }
+        } else {
+          AdSkipRuleConfig()
+        }
       }
       _config.value = loaded
       initialized = true
@@ -200,7 +204,7 @@ object AdSkipStore {
   }
 
   fun update(context: Context, transform: (AdSkipRuleConfig) -> AdSkipRuleConfig): AdSkipRuleConfig {
-    val next = synchronized(lock) {
+    val next = synchronized(stateLock) {
       val current = ensureLoaded(context)
       val updated = transform(current)
       _config.value = updated
@@ -250,7 +254,7 @@ object AdSkipStore {
   }
 
   private fun saveSnapshot(appCtx: Context, state: AdSkipRuleConfig) {
-    synchronized(lock) {
+    synchronized(diskLock) {
       runCatching {
         val file = File(appCtx.filesDir, FILE_NAME)
         val tmp = File(appCtx.filesDir, "$FILE_NAME.tmp")
@@ -265,6 +269,10 @@ object AdSkipStore {
         }.recoverCatching {
           Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        file.setReadable(false, false)
+        file.setWritable(false, false)
+        file.setReadable(true, true)
+        file.setWritable(true, true)
       }
     }
   }
@@ -286,6 +294,13 @@ object AdShieldSystemHelper {
       item.equals(expected, ignoreCase = true) || item.equals(expectedShort, ignoreCase = true)
     }
   }
+
+  /**
+   * 检测无障碍服务是否真正存活（同时满足系统开关开启 + 进程内服务实例已连接未销毁），
+   * 用于识别国产手机后台查杀后的“假死”状态。
+   */
+  fun isAccessibilityServiceAlive(context: Context): Boolean =
+    isAccessibilityServiceEnabled(context) && AdSkipAccessibilityService.isServiceRunning
 
   fun openAccessibilitySettings(context: Context): Boolean {
     val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {

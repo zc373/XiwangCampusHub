@@ -37,7 +37,14 @@ class AdSkipAccessibilityService : AccessibilityService() {
 
   override fun onServiceConnected() {
     super.onServiceConnected()
+    isServiceRunning = true
     AdSkipStore.ensureLoaded(applicationContext)
+  }
+
+  override fun onUnbind(intent: android.content.Intent?): Boolean {
+    isServiceRunning = false
+    cancelPendingPulses()
+    return super.onUnbind(intent)
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -45,9 +52,12 @@ class AdSkipAccessibilityService : AccessibilityService() {
     val pkg = event.packageName?.toString().orEmpty()
     if (pkg.isBlank() || pkg == packageName) return
 
+    val isWindowSwitch = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
     val config = AdSkipStore.ensureLoaded(applicationContext)
     if (!config.enabled || pkg !in config.monitoredPackages) {
-      if (pkg != lastPackageName) {
+      // 仅当真正切换到另一个非系统浮层/输入法的全屏前台应用时才取消脉冲，
+      // 避免状态栏、输入法、音量条、通知横幅的短暂事件误杀刚排好的 +280ms/+750ms 补扫脉冲。
+      if (isWindowSwitch && !isTransientOverlayPackage(pkg) && event.isFullScreen && pkg != lastPackageName) {
         cancelPendingPulses()
         lastPackageName = pkg
       }
@@ -55,7 +65,6 @@ class AdSkipAccessibilityService : AccessibilityService() {
     }
 
     val now = SystemClock.elapsedRealtime()
-    val isWindowSwitch = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
     if (pkg != lastPackageName) {
       cancelPendingPulses()
       lastPackageName = pkg
@@ -72,8 +81,21 @@ class AdSkipAccessibilityService : AccessibilityService() {
   }
 
   override fun onDestroy() {
+    isServiceRunning = false
     cancelPendingPulses()
     super.onDestroy()
+  }
+
+  private fun isTransientOverlayPackage(pkg: String): Boolean {
+    val lower = pkg.lowercase()
+    return lower == "android" ||
+      lower == "com.android.systemui" ||
+      lower.contains("inputmethod") ||
+      lower.contains(".ime") ||
+      lower.contains("keyboard") ||
+      lower.contains("sogou.input") ||
+      lower.contains("baidu.input") ||
+      lower.contains("iflytek.input")
   }
 
   override fun onInterrupt() {
@@ -111,83 +133,89 @@ class AdSkipAccessibilityService : AccessibilityService() {
 
     val dm = resources.displayMetrics
     val captureActive = AdSkipStore.isCaptureWindowActive()
+    var nextUnclaimedRootIndex = 0
 
-    for (root in roots) {
-      val nodeRefs = HashMap<Int, AccessibilityNodeInfo>(96)
-      val snapshots = ArrayList<UiNodeSnapshot>(96)
-      try {
-        collectSnapshots(
-          node = root,
-          parentId = null,
-          depth = 0,
-          snapshots = snapshots,
-          nodeRefs = nodeRefs
-        )
+    try {
+      for (index in roots.indices) {
+        val root = roots[index]
+        nextUnclaimedRootIndex = index + 1
+        val nodeRefs = HashMap<Int, AccessibilityNodeInfo>(96)
+        val snapshots = ArrayList<UiNodeSnapshot>(96)
+        try {
+          collectSnapshots(
+            node = root,
+            parentId = null,
+            depth = 0,
+            snapshots = snapshots,
+            nodeRefs = nodeRefs
+          )
 
-        if (captureActive) {
-          val candidates = AdNodeMatcher.extractCaptureCandidates(
-            packageName = pkg,
+          if (captureActive) {
+            val candidates = AdNodeMatcher.extractCaptureCandidates(
+              packageName = pkg,
+              nodes = snapshots,
+              screenWidth = dm.widthPixels,
+              screenHeight = dm.heightPixels
+            )
+            AdSkipStore.updateCapturedCandidates(candidates)
+          }
+
+          val match = AdNodeMatcher.findAdSkipTarget(
             nodes = snapshots,
             screenWidth = dm.widthPixels,
-            screenHeight = dm.heightPixels
+            screenHeight = dm.heightPixels,
+            customKeywords = config.mergedSkipKeywords(),
+            customViewIds = config.mergedSkipViewIds()
+          ) ?: continue
+
+          // 反「假点击」升级检测：若上次 ACTION_CLICK 后短时间内同一位置同一跳过钮仍在，直接升级为手势轻触
+          val repeatedAfterClick = lastMatchedActionWasClick &&
+            match.signature == lastMatchedSignature &&
+            (nowElapsedMs - lastMatchedAtMs) in SKIP_COOLDOWN_MS..FAKE_CLICK_RETRY_WINDOW_MS
+
+          val (performed, usedGesture) = performClickOrGesture(
+            match = match,
+            nodeRefs = nodeRefs,
+            forceGesture = repeatedAfterClick,
+            enableGestureFallback = config.enableGestureFallback
           )
-          AdSkipStore.updateCapturedCandidates(candidates)
-        }
+          if (performed) {
+            cancelPendingPulses()
+            lastSkipAtMs = nowElapsedMs
+            lastMatchedSignature = match.signature
+            lastMatchedActionWasClick = !usedGesture
+            lastMatchedAtMs = nowElapsedMs
 
-        val match = AdNodeMatcher.findAdSkipTarget(
-          nodes = snapshots,
-          screenWidth = dm.widthPixels,
-          screenHeight = dm.heightPixels,
-          customKeywords = config.mergedSkipKeywords(),
-          customViewIds = config.mergedSkipViewIds()
-        ) ?: continue
-
-        // 反「假点击」升级检测：若上次 ACTION_CLICK 后短时间内同一位置同一跳过钮仍在，直接升级为手势轻触
-        val repeatedAfterClick = lastMatchedActionWasClick &&
-          match.signature == lastMatchedSignature &&
-          (nowElapsedMs - lastMatchedAtMs) in SKIP_COOLDOWN_MS..FAKE_CLICK_RETRY_WINDOW_MS
-
-        val (performed, usedGesture) = performClickOrGesture(
-          match = match,
-          nodeRefs = nodeRefs,
-          forceGesture = repeatedAfterClick,
-          enableGestureFallback = config.enableGestureFallback
-        )
-        if (performed) {
-          cancelPendingPulses()
-          lastSkipAtMs = nowElapsedMs
-          lastMatchedSignature = match.signature
-          lastMatchedActionWasClick = !usedGesture
-          lastMatchedAtMs = nowElapsedMs
-
-          val reason = if (usedGesture && repeatedAfterClick) {
-            "${match.reason} · 手势强关"
-          } else {
-            match.reason
-          }
-          AdSkipStore.recordSkip(applicationContext, pkg, reason)
-          if (config.showSkipToast) {
-            val label = AdShieldPresets.labelForPackage(pkg)
-            mainHandler.post {
-              Toast.makeText(
-                applicationContext,
-                "希望校园：已自动跳过「$label」广告",
-                Toast.LENGTH_SHORT
-              ).show()
+            val reason = if (usedGesture && repeatedAfterClick) {
+              "${match.reason} · 手势强关"
+            } else {
+              match.reason
             }
+            AdSkipStore.recordSkip(applicationContext, pkg, reason)
+            if (config.showSkipToast) {
+              val label = AdShieldPresets.labelForPackage(pkg)
+              mainHandler.post {
+                Toast.makeText(
+                  applicationContext,
+                  "希望校园：已自动跳过「$label」广告",
+                  Toast.LENGTH_SHORT
+                ).show()
+              }
+            }
+            return true
           }
-          // 回收尚未遍历的剩余 root
-          roots.forEach { other ->
-            if (other !== root) safeRecycle(other)
-          }
-          return true
+        } finally {
+          nodeRefs.values.forEach(::safeRecycle)
+          nodeRefs.clear()
         }
-      } finally {
-        nodeRefs.values.forEach(::safeRecycle)
-        nodeRefs.clear()
+      }
+      return false
+    } finally {
+      // 无论提前命中返回还是中途抛异常，确保剩余尚未遍历的 root 全部安全回收，零泄漏
+      for (i in nextUnclaimedRootIndex until roots.size) {
+        safeRecycle(roots[i])
       }
     }
-    return false
   }
 
   /**
@@ -229,7 +257,11 @@ class AdSkipAccessibilityService : AccessibilityService() {
     snapshots: MutableList<UiNodeSnapshot>,
     nodeRefs: MutableMap<Int, AccessibilityNodeInfo>
   ) {
-    if (depth > MAX_TREE_DEPTH || snapshots.size >= MAX_NODE_COUNT) return
+    if (depth > MAX_TREE_DEPTH || snapshots.size >= MAX_NODE_COUNT) {
+      // 未进入 nodeRefs 接管生命周期时必须立即回收，避免节点泄漏
+      safeRecycle(node)
+      return
+    }
     val visible = node.isVisibleToUser
     val id = snapshots.size
     val rect = Rect()
@@ -249,8 +281,8 @@ class AdSkipAccessibilityService : AccessibilityService() {
     snapshots.add(snapshot)
     nodeRefs[id] = node
 
-    // 不可见容器直接剪枝（保留根节点以防部分 ROM 根节点 visible 为 false），速度大幅提升
-    if (!visible && depth > 0) return
+    // 不可见容器或已达深度上限时直接剪枝，避免多余 getChild 分配
+    if ((!visible && depth > 0) || depth >= MAX_TREE_DEPTH) return
 
     val count = node.childCount
     for (i in 0 until count) {
@@ -307,12 +339,19 @@ class AdSkipAccessibilityService : AccessibilityService() {
     }
   }
 
-  private companion object {
-    const val MIN_SCAN_INTERVAL_MS = 140L
-    const val SKIP_COOLDOWN_MS = 700L
-    const val FAKE_CLICK_RETRY_WINDOW_MS = 2800L
-    const val MAX_TREE_DEPTH = 22
-    const val MAX_NODE_COUNT = 280
-    val PULSE_DELAYS_MS = longArrayOf(280L, 750L)
+  companion object {
+    /**
+     * 实时进程运行标记：用于在国产手机上检测“系统无障碍开关显示开启，但服务进程已被杀（假死）”状态。
+     */
+    @Volatile
+    var isServiceRunning: Boolean = false
+      private set
+
+    private const val MIN_SCAN_INTERVAL_MS = 140L
+    private const val SKIP_COOLDOWN_MS = 700L
+    private const val FAKE_CLICK_RETRY_WINDOW_MS = 2800L
+    private const val MAX_TREE_DEPTH = 22
+    private const val MAX_NODE_COUNT = 280
+    private val PULSE_DELAYS_MS = longArrayOf(280L, 750L)
   }
 }

@@ -17,26 +17,26 @@ import androidx.compose.ui.semantics.Role
 
 object GlassSprings {
   val Snappy: SpringSpec<Float> = spring(
-    dampingRatio = 0.84f,
-    stiffness = 620f
+    dampingRatio = 0.90f,
+    stiffness = 700f
   )
 
   val Fluid: SpringSpec<Float> = spring(
-    dampingRatio = 0.85f,
-    stiffness = 430f
+    dampingRatio = 0.88f,
+    stiffness = 520f
   )
 
   val BouncePress: SpringSpec<Float> = spring(
-    dampingRatio = 0.68f,
-    stiffness = 780f
+    dampingRatio = 0.86f,
+    stiffness = 860f
   )
 }
 
 @Composable
 fun Modifier.bounceClick(
   enabled: Boolean = true,
-  pressedScale: Float = 0.962f,
-  pressedAlpha: Float = 0.90f,
+  pressedScale: Float = 0.982f,
+  pressedAlpha: Float = 0.92f,
   haptic: GlassHapticType = GlassHapticType.TAP,
   role: Role? = null,
   onClick: () -> Unit
@@ -48,12 +48,12 @@ fun Modifier.bounceClick(
   val scale by animateFloatAsState(
     targetValue = if (enabled && isPressed) pressedScale else 1f,
     animationSpec = GlassSprings.BouncePress,
-    label = "glassBounceScale"
+    label = "hubPressScale"
   )
   val alpha by animateFloatAsState(
     targetValue = if (enabled && isPressed) pressedAlpha else 1f,
     animationSpec = GlassSprings.Snappy,
-    label = "glassBounceAlpha"
+    label = "hubPressAlpha"
   )
 
   return this
@@ -78,8 +78,8 @@ fun Modifier.bounceClick(
 @Composable
 fun Modifier.bounceCombinedClick(
   enabled: Boolean = true,
-  pressedScale: Float = 0.965f,
-  pressedAlpha: Float = 0.91f,
+  pressedScale: Float = 0.982f,
+  pressedAlpha: Float = 0.92f,
   clickHaptic: GlassHapticType = GlassHapticType.TAP,
   longClickHaptic: GlassHapticType = GlassHapticType.CONFIRM,
   onLongClick: (() -> Unit)? = null,
@@ -92,12 +92,12 @@ fun Modifier.bounceCombinedClick(
   val scale by animateFloatAsState(
     targetValue = if (enabled && isPressed) pressedScale else 1f,
     animationSpec = GlassSprings.BouncePress,
-    label = "glassCombinedScale"
+    label = "hubCombinedScale"
   )
   val alpha by animateFloatAsState(
     targetValue = if (enabled && isPressed) pressedAlpha else 1f,
     animationSpec = GlassSprings.Snappy,
-    label = "glassCombinedAlpha"
+    label = "hubCombinedAlpha"
   )
 
   return this

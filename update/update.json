@@ -1,20 +1,21 @@
 {
-  "versionCode": 5,
-  "versionName": "1.3.1-xiwang",
-  "releasedAt": "2026-12-30",
+  "versionCode": 6,
+  "versionName": "1.4.0-xiwang",
+  "releasedAt": "2026-12-31",
   "changelog": [
-    "修复点击卡片误跳支付宝搜索的问题，改为优先直开手机已安装的住理/798/U净原软件",
-    "新增按应用名模糊匹配兜底（兼容惠生活796等变体包名并自动加入跳广告白名单）",
-    "卡片配置页新增「手动选择手机已装软件」一键绑定按钮",
-    "覆盖升级时自动平滑迁移旧版轻量模式设置，保留全部收藏设备"
+    "全新三栏极简高质感前端重铸：直达 / 工具箱 / 护航与设置清晰分区，告别拥挤堆砌",
+    "新增四大宿舍实用工具：洗衣洗澡倒计时提醒、整套设备室友一键共享码、快递取件码快存与生活省时统计看板",
+    "重构多源并发取最高版本号更新引擎：彻底告别旧缓存卡死，支持安装前双重 SHA-256 安全校验原地升级",
+    "无障碍跳广告引擎深度加固：新增服务假死检测三态提示、支付/验证码页面全局防误触与零节点泄漏"
   ],
-  "apkUrl": "https://github.com/zc373/XiwangCampusHub/releases/download/v1.3.1-xiwang/XiwangCampus-v1.3.1-xiwang.apk",
+  "apkUrl": "https://github.com/zc373/XiwangCampusHub/releases/download/v1.4.0-xiwang/XiwangCampus-v1.4.0-xiwang.apk",
   "mirrorApkUrls": [
     "https://zc373.github.io/XiwangCampusHub/app-release.apk",
-    "https://fastly.jsdelivr.net/gh/zc373/XiwangCampusHub@main/update/app-release.apk"
+    "https://fastly.jsdelivr.net/gh/zc373/XiwangCampusHub@v1.4.0-xiwang/update/app-release.apk",
+    "https://cdn.jsdelivr.net/gh/zc373/XiwangCampusHub@v1.4.0-xiwang/update/app-release.apk"
   ],
-  "apkSha256": "9bd31a06afd450b0b4f068e1f0347edd57041f19ab9737970bbc2347a6748bc8",
-  "apkSizeBytes": 1975430,
+  "apkSha256": "9771ffca7d0c7b01cbb54af9f867b3d3dd0a8abdf25ff9473b6324068736ef95",
+  "apkSizeBytes": 2024734,
   "minAndroidSdk": 26,
   "rulesVersion": 1,
   "rulesUrl": "ad_rules.json"

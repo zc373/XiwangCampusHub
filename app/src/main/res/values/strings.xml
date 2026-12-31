@@ -14,5 +14,5 @@
   <string name="shortcut_laundry_short">洗衣 · U净</string>
   <string name="shortcut_laundry_long">无广告直达U净洗衣</string>
   <string name="ad_skip_service_label">希望校园 · 自动跳广告护航</string>
-  <string name="ad_skip_service_description">仅在你勾选的校园生活应用（如住理生活、慧生活798、U净）内，本地自动识别并关闭开屏跳过按钮与弹窗广告。本应用无网络权限，绝不监控微信、支付宝等敏感应用。</string>
+  <string name="ad_skip_service_description">仅在你勾选的校园生活应用（如住理生活、慧生活798、U净）内，本地自动识别并关闭开屏跳过按钮与弹窗广告。核心护航完全在本地运行，绝不监控微信、支付宝等敏感应用，也不上传任何隐私数据。</string>
 </resources>

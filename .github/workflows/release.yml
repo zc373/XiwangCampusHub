@@ -13,15 +13,15 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
+
+concurrency:
+  group: release-build
+  cancel-in-progress: false
 
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
 
-      - name: Generate update.json & Prepare Pages Artifact
+      - name: Generate update.json & Stage Update Bundle
         id: meta
         env:
           INPUT_CHANGELOG: ${{ github.event.inputs.changelog }}
@@ -86,47 +86,70 @@ jobs:
           OWNER="${GITHUB_REPOSITORY%%/*}"
           REPO="${GITHUB_REPOSITORY##*/}"
 
-          python3 - <<PY
+          VCODE="$VCODE" VNAME="$VNAME" TAG="$TAG" APK_NAME="$APK_NAME" \
+          SHA256="$SHA256" SIZE="$SIZE" RELEASE_DATE="$RELEASE_DATE" \
+          OWNER="$OWNER" REPO="$REPO" \
+          python3 - <<'PY'
           import json, os
+
           with open('update/ad_rules.json', 'r', encoding='utf-8') as f:
               rules_ver = int(json.load(f).get('rulesVersion', 1))
+
+          vcode = int(os.environ['VCODE'])
+          vname = os.environ['VNAME']
+          tag = os.environ['TAG']
+          apk_name = os.environ['APK_NAME']
+          sha256 = os.environ['SHA256']
+          size = int(os.environ['SIZE'])
+          release_date = os.environ['RELEASE_DATE']
+          owner = os.environ['OWNER']
+          repo = os.environ['REPO']
+
           raw_log = os.environ.get('INPUT_CHANGELOG', '').strip()
           changelog = [x.strip() for x in raw_log.split(';') if x.strip()] or [
-              f"云端自动构建发布 v${VNAME}",
+              f"云端自动构建发布 v{vname}",
               "内置跳广告规则热更新与 SHA-256 安全校验原地升级"
           ]
           manifest = {
-              "versionCode": int("${VCODE}"),
-              "versionName": "${VNAME}",
-              "releasedAt": "${RELEASE_DATE}",
+              "versionCode": vcode,
+              "versionName": vname,
+              "releasedAt": release_date,
               "changelog": changelog,
-              "apkUrl": f"https://github.com/${OWNER}/${REPO}/releases/download/${TAG}/${APK_NAME}",
+              "apkUrl": f"https://github.com/{owner}/{repo}/releases/download/{tag}/{apk_name}",
               "mirrorApkUrls": [
-                  f"https://${OWNER}.github.io/${REPO}/app-release.apk",
-                  f"https://fastly.jsdelivr.net/gh/${OWNER}/${REPO}@main/update/app-release.apk"
+                  f"https://{owner}.github.io/{repo}/app-release.apk",
+                  f"https://fastly.jsdelivr.net/gh/{owner}/{repo}@{tag}/update/app-release.apk",
+                  f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{tag}/update/app-release.apk"
               ],
-              "apkSha256": "${SHA256}",
-              "apkSizeBytes": int("${SIZE}"),
+              "apkSha256": sha256,
+              "apkSizeBytes": size,
               "minAndroidSdk": 26,
               "rulesVersion": rules_ver,
               "rulesUrl": "ad_rules.json"
           }
           with open('update/update.json', 'w', encoding='utf-8') as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write('\n')
           PY
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
 
-      - name: Commit Updated update.json Back to Main
+      - name: Commit Updated update.json & APK Back to Main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          cp update/update.json /tmp/update.json
+          cp update/app-release.apk /tmp/app-release.apk
+          git fetch origin main
+          git checkout -B main origin/main
+          cp /tmp/update.json update/update.json
+          cp /tmp/app-release.apk update/app-release.apk
           git add update/update.json update/app-release.apk
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): publish ${{ steps.meta.outputs.tag }}"
-            git push origin HEAD:main
+            git push origin main
           fi
 
       - name: Publish GitHub Release
@@ -140,14 +163,8 @@ jobs:
             - 支持在 App 内点击「远程更新」一键原地覆盖升级。
           files: ${{ steps.meta.outputs.apk_name }}
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: 'update'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Trigger GitHub Pages Sync on Main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run pages.yml --ref main

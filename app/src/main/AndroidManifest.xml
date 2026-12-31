@@ -6,6 +6,8 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- 用于下载并校验 SHA-256 通过后调起安卓系统安装器原地覆盖升级 -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- Android 13+ 洗衣与洗澡倒计时到点通知提醒（无权限时优雅降级不崩溃） -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <uses-feature
     android:name="android.hardware.camera"
@@ -145,6 +147,11 @@
         android:name="android.accessibilityservice"
         android:resource="@xml/ad_skip_accessibility_config" />
     </service>
+
+    <!-- 洗衣/洗澡倒计时到点后台提醒接收器（仅应用内部 AlarmManager 触发） -->
+    <receiver
+      android:name=".tools.DormTimerAlarmReceiver"
+      android:exported="false" />
 
     <!-- 仅供系统安装器安全读取已通过 SHA-256 校验的新版 APK -->
     <provider
