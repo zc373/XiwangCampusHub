@@ -3,10 +3,8 @@
   "versionName": "1.4.0-xiwang",
   "releasedAt": "2026-12-31",
   "changelog": [
-    "全新三栏极简高质感前端重铸：直达 / 工具箱 / 护航与设置清晰分区，告别拥挤堆砌",
-    "新增四大宿舍实用工具：洗衣洗澡倒计时提醒、整套设备室友一键共享码、快递取件码快存与生活省时统计看板",
-    "重构多源并发取最高版本号更新引擎：彻底告别旧缓存卡死，支持安装前双重 SHA-256 安全校验原地升级",
-    "无障碍跳广告引擎深度加固：新增服务假死检测三态提示、支付/验证码页面全局防误触与零节点泄漏"
+    "云端自动构建发布 v1.4.0-xiwang",
+    "内置跳广告规则热更新与 SHA-256 安全校验原地升级"
   ],
   "apkUrl": "https://github.com/zc373/XiwangCampusHub/releases/download/v1.4.0-xiwang/XiwangCampus-v1.4.0-xiwang.apk",
   "mirrorApkUrls": [
@@ -14,7 +12,7 @@
     "https://fastly.jsdelivr.net/gh/zc373/XiwangCampusHub@v1.4.0-xiwang/update/app-release.apk",
     "https://cdn.jsdelivr.net/gh/zc373/XiwangCampusHub@v1.4.0-xiwang/update/app-release.apk"
   ],
-  "apkSha256": "9771ffca7d0c7b01cbb54af9f867b3d3dd0a8abdf25ff9473b6324068736ef95",
+  "apkSha256": "333decab08d2192ae8d5a1a1f03a2f6dd238d7dc03b35c11bb43688cc2246c95",
   "apkSizeBytes": 2024734,
   "minAndroidSdk": 26,
   "rulesVersion": 1,
